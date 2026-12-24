@@ -26,7 +26,7 @@ static int lvl=1,kills=0,secs=0,dmg=1,rate=1,spd=0,up=0,choice=0,dead=0,frames=0
 static unsigned int oldbuttons=0;
 /* 0 title, 1 playing, 2 encounter, 3 game over */
 static int scene=0, encounter=0, recruited[3]={0,0,0}, camp_done[3]={0,0,0};
-static int companion=0;
+static int companion=0, facing=0, walking=0;
 static const char *boyos[3]={"JORY", "JESSE", "CHUCK"};
 static const char *wares[3]={"IRON FENCE", "LOCKRIDGE BOT", "FIELD FIX"};
 static const char *greetings[3]={"I HAVE A FIVE STAGE PLAN", "I BUILT THIS YESTERDAY", "EVERYONE IS APPRECIATED"};
@@ -105,12 +105,18 @@ static void crystal(float x,float y,unsigned int c){
  rect(x-1,y-4,1,6,0xffe7f7ff);
 }
 static void hero(float x,float y){
+ int step=walking && ((frames/7)&1) ? 2 : 0;
  /* Marc: yellow toque, dark beard, glasses, red plaid, boots and axe. */
- rect(x-7,y+6,5,6,0xff4b3428);rect(x+2,y+6,5,6,0xff4b3428);
- rect(x-8,y-6,16,13,0xff252531);rect(x-8,y-5,7,11,0xff3030b8);
+ rect(x-7,y+6+step,5,6,0xff4b3428);rect(x+2,y+6-step,5,6,0xff4b3428);
+ rect(x-8,y-6,16,13,0xff252531);
+ rect(x-9,y-4,2,8,0xffa8a1c7);rect(x+8,y-4,2,8,0xffa8a1c7);rect(x-8,y-5,7,11,0xff3030b8);
  rect(x+1,y-5,7,11,0xff3030b8);rect(x-7,y-4,14,2,0xff151724);
+ rect(x-6,y+1,12,2,0xff191822);
  rect(x-6,y-13,12,9,0xffc18c65);rect(x-7,y-15,14,4,0xff36b4d7);
- rect(x-6,y-10,12,3,0xff322b22);rect(x-5,y-9,4,2,0xff17151a);rect(x+1,y-9,4,2,0xff17151a);
+ rect(x-6,y-10,12,3,0xff322b22);
+ if(facing==1)rect(x-7,y-10,5,3,0xffc18c65);
+ if(facing==2)rect(x+2,y-10,5,3,0xffc18c65);
+ if(facing==3)rect(x-6,y-10,12,7,0xff37261f);rect(x-5,y-9,4,2,0xff17151a);rect(x+1,y-9,4,2,0xff17151a);
  rect(x-5,y-5,10,4,0xff342922);
  rect(x+10,y-14,2,21,0xff37689b);rect(x+8,y-15,8,5,0xffc6c8d7);crystal(x+14,y-15,0xffec73db);
 }
@@ -128,10 +134,34 @@ static void camp(float x,float y,int who){
  rect(x-23,y-18,46,6,0xff73654b);rect(x-22,y+14,44,5,0xff71604b);
  crystal(x-19,y+8,0xffec73db);boyo(x+6,y+2,who);
 }
+/* Low-cost deterministic farm tiles and decorative crystal groves. */
+static void terrain(void){
+ int x,y;unsigned int n;
+ rect(0,26,SW,SH-26,0xff242b24);
+ for(y=26;y<SH;y+=16)for(x=0;x<SW;x+=16){
+ n=(unsigned int)(x*7919+y*104729+0x12345u);n^=n>>11;n*=2654435761u;
+ if((n&7u)==0)rect(x+2,y+7,5,2,0xff3c4930);
+ if((n&15u)==1){rect(x+9,y+4,2,6,0xff477041);rect(x+7,y+6,6,2,0xff477041);}
+ if((n&31u)==2){rect(x+4,y+10,5,3,0xff37393a);rect(x+6,y+9,3,1,0xff77717c);}
+ }
+ /* Crop rows at the bottom corners, kept away from main arena. */
+ for(x=0;x<70;x+=15)for(y=185;y<SH;y+=22){
+ rect(x,y,13,3,0xff51402d);rect(x+5,y-5,3,7,0xff477447);
+ }
+ for(x=420;x<SW;x+=15)for(y=185;y<SH;y+=22){
+ rect(x,y,13,3,0xff51402d);rect(x+5,y-5,3,7,0xff477447);
+ }
+ /* Timber fence line and violet crystal growths. */
+ for(x=0;x<SW;x+=24){
+ rect(x,28,3,18,0xff685039);rect(x,34,23,3,0xff806344);
+ }
+ crystal(28,73,0xffc55bea);crystal(447,163,0xffc55bea);
+ crystal(354,243,0xffc55bea);crystal(136,242,0xffc55bea);
+}
 static void spawn_enemy(void){int i;for(i=0;i<EN;i++)if(!e[i].on){float a=rf()*2*PI,x=px+cosf(a)*175,y=py+sinf(a)*175;if(x<8)x=8;if(x>SW-8)x=SW-8;if(y<24)y=24;if(y>SH-8)y=SH-8;e[i]=(E){x,y,2.0f+(secs/45)*0.4f,1};return;}}
 static void shoot(void){int i,t=-1;float best=1e12f;for(i=0;i<EN;i++)if(e[i].on){float dx=e[i].x-px,dy=e[i].y-py,d=dx*dx+dy*dy;if(d<best){best=d;t=i;}}if(t<0)return;for(i=0;i<SHOTS;i++)if(!s[i].on){float dx=e[t].x-px,dy=e[t].y-py,l=sqrtf(dx*dx+dy*dy);if(l<0.1f)l=0.1f;s[i]=(S){px,py,dx/l*210,dy/l*210,1};return;}}
 static void gem(float x,float y){int i;for(i=0;i<GEMS;i++)if(!g[i].on){g[i]=(G){x,y,1};return;}}
-static void reset(void){scene=1;encounter=0;companion=0;memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));memset(e,0,sizeof(e));memset(s,0,sizeof(s));memset(g,0,sizeof(g));px=240;py=136;hp=100;xp=0;need=10;spawn=fire=hurt=0;lvl=1;kills=secs=0;dmg=rate=1;spd=up=choice=dead=0;frames=0;}
+static void reset(void){scene=1;encounter=0;companion=0;memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));memset(e,0,sizeof(e));memset(s,0,sizeof(s));memset(g,0,sizeof(g));px=240;py=136;hp=100;xp=0;need=10;spawn=fire=hurt=0;lvl=1;kills=secs=0;dmg=rate=1;spd=up=choice=dead=0;frames=0;facing=walking=0;}
 static void update(SceCtrlData *p){float dt=1.0f/30.0f;int i,j;unsigned int pressed=p->Buttons&~oldbuttons;oldbuttons=p->Buttons;
  if(scene==0){if(pressed&PSP_CTRL_START)reset();return;}
  if(scene==2){if(pressed&PSP_CTRL_CIRCLE){scene=1;return;}
@@ -146,7 +176,8 @@ static void update(SceCtrlData *p){float dt=1.0f/30.0f;int i,j;unsigned int pres
  if(scene==3){if(pressed&PSP_CTRL_START)reset();return;}
  if(up){if(pressed&PSP_CTRL_UP)choice=0;if(pressed&PSP_CTRL_DOWN)choice=1;
  if(pressed&PSP_CTRL_CROSS){if(choice==0){dmg++;rate++;}else{hp+=20;if(hp>120)hp=120;spd++;}up=0;}return;}
- float ax=0,ay=0;if(p->Lx<105)ax=-1;else if(p->Lx>150)ax=1;if(p->Ly<105)ay=-1;else if(p->Ly>150)ay=1;float l=sqrtf(ax*ax+ay*ay);if(l>0){ax/=l;ay/=l;}px+=ax*(112+spd*10)*dt;py+=ay*(112+spd*10)*dt;if(px<8)px=8;if(px>SW-8)px=SW-8;if(py<24)py=24;if(py>SH-8)py=SH-8;
+ float ax=0,ay=0;if(p->Lx<105)ax=-1;else if(p->Lx>150)ax=1;if(p->Ly<105)ay=-1;else if(p->Ly>150)ay=1;float l=sqrtf(ax*ax+ay*ay);
+ walking=(l>0);if(l>0){ax/=l;ay/=l;if(fabsf(ax)>fabsf(ay))facing=ax>0?2:1;else facing=ay>0?0:3;}px+=ax*(112+spd*10)*dt;py+=ay*(112+spd*10)*dt;if(px<8)px=8;if(px>SW-8)px=SW-8;if(py<24)py=24;if(py>SH-8)py=SH-8;
  /* Three discoverable safe camps; stand near one and press Square. */
  for(i=0;i<3;i++)if(!camp_done[i]){
  float cx=px-campx[i],cy=py-campy[i];
@@ -165,7 +196,7 @@ static void update(SceCtrlData *p){float dt=1.0f/30.0f;int i,j;unsigned int pres
  for(i=0;i<GEMS;i++)if(g[i].on){float dx=px-g[i].x,dy=py-g[i].y,d=sqrtf(dx*dx+dy*dy);if(d<14){g[i].on=0;xp++;if(xp>=need){xp-=need;lvl++;need*=1.25f;up=1;choice=0;}}else if(d<60&&d>0.1f){g[i].x+=dx/d*85*dt;g[i].y+=dy/d*85*dt;}}
 }
 static void draw(void){int i;char buf[64];sceGuStart(GU_DIRECT,list);sceGuClearColor(0xff10131c);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);
- for(i=0;i<SW;i+=32)rect(i,25,1,SH-25,0xff222735);for(i=25;i<SH;i+=32)rect(0,i,SW,1,0xff222735);
+ terrain();
  for(i=0;i<GEMS;i++)if(g[i].on)crystal(g[i].x,g[i].y,0xfff6d1ff);
  for(i=0;i<EN;i++)if(e[i].on){rect(e[i].x-7,e[i].y-4,14,9,0xff4c3957);crystal(e[i].x,e[i].y-5,0xffc55bea);rect(e[i].x-4,e[i].y,2,2,0xfff5b1ff);rect(e[i].x+3,e[i].y,2,2,0xfff5b1ff);}
  for(i=0;i<SHOTS;i++)if(s[i].on)disk(s[i].x,s[i].y,2,0xffe9f6ff);
