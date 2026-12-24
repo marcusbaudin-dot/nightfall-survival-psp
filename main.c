@@ -14,6 +14,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define SHOTS 32
 #define GEMS 48
 #define PI 3.14159265f
+#define WORLD 4096.0f
 typedef struct __attribute__((aligned(4))) { unsigned int color; float x,y,z; } V;
 typedef struct {float x,y,hp;int on;} E;
 typedef struct {float x,y,vx,vy;int on;} S;
@@ -21,7 +22,7 @@ typedef struct {float x,y;int on;} G;
 static unsigned int __attribute__((aligned(16))) list[262144];
 static E e[EN]; static S s[SHOTS]; static G g[GEMS];
 static unsigned int seed=0x5a17c9e3;
-static float px=240,py=136,hp=100,xp=0,need=10,spawn=0,fire=0,hurt=0;
+static float px=2048,py=2048,hp=100,xp=0,need=10,spawn=0,fire=0,hurt=0;
 static int lvl=1,kills=0,secs=0,dmg=1,rate=1,spd=0,up=0,choice=0,dead=0,frames=0;
 static unsigned int oldbuttons=0;
 /* 0 title, 1 playing, 2 encounter, 3 game over */
@@ -30,7 +31,8 @@ static int companion=0, facing=0, walking=0;
 static const char *boyos[3]={"JORY", "JESSE", "CHUCK"};
 static const char *wares[3]={"IRON FENCE", "LOCKRIDGE BOT", "FIELD FIX"};
 static const char *greetings[3]={"I HAVE A FIVE STAGE PLAN", "I BUILT THIS YESTERDAY", "EVERYONE IS APPRECIATED"};
-static const float campx[3]={85,392,238}, campy[3]={205,85,215};
+static const float campx[3]={1895,2330,2070}, campy[3]={2050,1920,2350};
+static float camx=0,camy=0;
 
 static unsigned int rnd(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;}
 static float rf(void){return (rnd()&65535)/65535.0f;}
@@ -136,32 +138,29 @@ static void camp(float x,float y,int who){
 }
 /* Low-cost deterministic farm tiles and decorative crystal groves. */
 static void terrain(void){
- int x,y;unsigned int n;
+ int x,y,tx,ty;unsigned int n;
  rect(0,26,SW,SH-26,0xff242b24);
- for(y=26;y<SH;y+=16)for(x=0;x<SW;x+=16){
- n=(unsigned int)(x*7919+y*104729+0x12345u);n^=n>>11;n*=2654435761u;
+ /* Tiles are indexed in world space, so they remain fixed while camera moves. */
+ for(ty=(int)camy/16;ty<((int)camy+SH)/16+2;ty++)
+ for(tx=(int)camx/16;tx<((int)camx+SW)/16+2;tx++){
+ x=tx*16-(int)camx;y=ty*16-(int)camy;
+ n=(unsigned int)(tx*7919u+ty*104729u+0x12345u);n^=n>>11;n*=2654435761u;
  if((n&7u)==0)rect(x+2,y+7,5,2,0xff3c4930);
  if((n&15u)==1){rect(x+9,y+4,2,6,0xff477041);rect(x+7,y+6,6,2,0xff477041);}
  if((n&31u)==2){rect(x+4,y+10,5,3,0xff37393a);rect(x+6,y+9,3,1,0xff77717c);}
+ if((n&127u)==12)crystal(x+8,y+10,0xffc55bea);
+ if((n&255u)==36){rect(x+2,y+2,13,3,0xff51402d);rect(x+7,y-3,3,7,0xff477447);}
  }
- /* Crop rows at the bottom corners, kept away from main arena. */
- for(x=0;x<70;x+=15)for(y=185;y<SH;y+=22){
- rect(x,y,13,3,0xff51402d);rect(x+5,y-5,3,7,0xff477447);
- }
- for(x=420;x<SW;x+=15)for(y=185;y<SH;y+=22){
- rect(x,y,13,3,0xff51402d);rect(x+5,y-5,3,7,0xff477447);
- }
- /* Timber fence line and violet crystal growths. */
- for(x=0;x<SW;x+=24){
- rect(x,28,3,18,0xff685039);rect(x,34,23,3,0xff806344);
- }
- crystal(28,73,0xffc55bea);crystal(447,163,0xffc55bea);
- crystal(354,243,0xffc55bea);crystal(136,242,0xffc55bea);
+ /* Farm fence and crop rows around the starting clearing. */
+ for(x=1830;x<2290;x+=24){int sx=x-(int)camx,sy=1830-(int)camy;
+ if(sx>-30&&sx<SW+30&&sy>-30&&sy<SH+30){
+ rect(sx,sy,3,18,0xff685039);rect(sx,sy+6,23,3,0xff806344);
+ }}
 }
-static void spawn_enemy(void){int i;for(i=0;i<EN;i++)if(!e[i].on){float a=rf()*2*PI,x=px+cosf(a)*175,y=py+sinf(a)*175;if(x<8)x=8;if(x>SW-8)x=SW-8;if(y<24)y=24;if(y>SH-8)y=SH-8;e[i]=(E){x,y,2.0f+(secs/45)*0.4f,1};return;}}
+static void spawn_enemy(void){int i;for(i=0;i<EN;i++)if(!e[i].on){float a=rf()*2*PI,x=px+cosf(a)*175,y=py+sinf(a)*175;if(x<16)x=16;if(x>WORLD-16)x=WORLD-16;if(y<16)y=16;if(y>WORLD-16)y=WORLD-16;e[i]=(E){x,y,2.0f+(secs/45)*0.4f,1};return;}}
 static void shoot(void){int i,t=-1;float best=1e12f;for(i=0;i<EN;i++)if(e[i].on){float dx=e[i].x-px,dy=e[i].y-py,d=dx*dx+dy*dy;if(d<best){best=d;t=i;}}if(t<0)return;for(i=0;i<SHOTS;i++)if(!s[i].on){float dx=e[t].x-px,dy=e[t].y-py,l=sqrtf(dx*dx+dy*dy);if(l<0.1f)l=0.1f;s[i]=(S){px,py,dx/l*210,dy/l*210,1};return;}}
 static void gem(float x,float y){int i;for(i=0;i<GEMS;i++)if(!g[i].on){g[i]=(G){x,y,1};return;}}
-static void reset(void){scene=1;encounter=0;companion=0;memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));memset(e,0,sizeof(e));memset(s,0,sizeof(s));memset(g,0,sizeof(g));px=240;py=136;hp=100;xp=0;need=10;spawn=fire=hurt=0;lvl=1;kills=secs=0;dmg=rate=1;spd=up=choice=dead=0;frames=0;facing=walking=0;}
+static void reset(void){scene=1;encounter=0;companion=0;memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));memset(e,0,sizeof(e));memset(s,0,sizeof(s));memset(g,0,sizeof(g));px=2048;py=2048;camx=px-240;camy=py-145;hp=100;xp=0;need=10;spawn=fire=hurt=0;lvl=1;kills=secs=0;dmg=rate=1;spd=up=choice=dead=0;frames=0;facing=walking=0;}
 static void update(SceCtrlData *p){float dt=1.0f/30.0f;int i,j;unsigned int pressed=p->Buttons&~oldbuttons;oldbuttons=p->Buttons;
  if(scene==0){if(pressed&PSP_CTRL_START)reset();return;}
  if(scene==2){if(pressed&PSP_CTRL_CIRCLE){scene=1;return;}
@@ -177,7 +176,7 @@ static void update(SceCtrlData *p){float dt=1.0f/30.0f;int i,j;unsigned int pres
  if(up){if(pressed&PSP_CTRL_UP)choice=0;if(pressed&PSP_CTRL_DOWN)choice=1;
  if(pressed&PSP_CTRL_CROSS){if(choice==0){dmg++;rate++;}else{hp+=20;if(hp>120)hp=120;spd++;}up=0;}return;}
  float ax=0,ay=0;if(p->Lx<105)ax=-1;else if(p->Lx>150)ax=1;if(p->Ly<105)ay=-1;else if(p->Ly>150)ay=1;float l=sqrtf(ax*ax+ay*ay);
- walking=(l>0);if(l>0){ax/=l;ay/=l;if(fabsf(ax)>fabsf(ay))facing=ax>0?2:1;else facing=ay>0?0:3;}px+=ax*(112+spd*10)*dt;py+=ay*(112+spd*10)*dt;if(px<8)px=8;if(px>SW-8)px=SW-8;if(py<24)py=24;if(py>SH-8)py=SH-8;
+ walking=(l>0);if(l>0){ax/=l;ay/=l;if(fabsf(ax)>fabsf(ay))facing=ax>0?2:1;else facing=ay>0?0:3;}px+=ax*(112+spd*10)*dt;py+=ay*(112+spd*10)*dt;if(px<16)px=16;if(px>WORLD-16)px=WORLD-16;if(py<16)py=16;if(py>WORLD-16)py=WORLD-16;
  /* Three discoverable safe camps; stand near one and press Square. */
  for(i=0;i<3;i++)if(!camp_done[i]){
  float cx=px-campx[i],cy=py-campy[i];
@@ -191,23 +190,30 @@ static void update(SceCtrlData *p){float dt=1.0f/30.0f;int i,j;unsigned int pres
  e[i].hp-=companion;if(e[i].hp<=0){gem(e[i].x,e[i].y);e[i].on=0;kills++;}break;
  }}}
 
- for(i=0;i<EN;i++)if(e[i].on){float dx=px-e[i].x,dy=py-e[i].y,d=sqrtf(dx*dx+dy*dy);if(d<0.1f)d=0.1f;e[i].x+=dx/d*38*dt;e[i].y+=dy/d*38*dt;if(d<14&&hurt<=0){hp-=10;hurt=0.65f;if(hp<=0){hp=0;dead=1;}}}
- for(i=0;i<SHOTS;i++)if(s[i].on){s[i].x+=s[i].vx*dt;s[i].y+=s[i].vy*dt;if(s[i].x<0||s[i].x>SW||s[i].y<0||s[i].y>SH){s[i].on=0;continue;}for(j=0;j<EN;j++)if(e[j].on){float dx=s[i].x-e[j].x,dy=s[i].y-e[j].y;if(dx*dx+dy*dy<100){e[j].hp-=dmg;s[i].on=0;if(e[j].hp<=0){gem(e[j].x,e[j].y);e[j].on=0;kills++;}break;}}}
- for(i=0;i<GEMS;i++)if(g[i].on){float dx=px-g[i].x,dy=py-g[i].y,d=sqrtf(dx*dx+dy*dy);if(d<14){g[i].on=0;xp++;if(xp>=need){xp-=need;lvl++;need*=1.25f;up=1;choice=0;}}else if(d<60&&d>0.1f){g[i].x+=dx/d*85*dt;g[i].y+=dy/d*85*dt;}}
+ for(i=0;i<EN;i++)if(e[i].on){float dx=px-e[i].x,dy=py-e[i].y,d=sqrtf(dx*dx+dy*dy);if(d>500){e[i].on=0;continue;}if(d<0.1f)d=0.1f;e[i].x+=dx/d*38*dt;e[i].y+=dy/d*38*dt;if(d<14&&hurt<=0){hp-=10;hurt=0.65f;if(hp<=0){hp=0;dead=1;}}}
+ for(i=0;i<SHOTS;i++)if(s[i].on){s[i].x+=s[i].vx*dt;s[i].y+=s[i].vy*dt;if(s[i].x<0||s[i].x>WORLD||s[i].y<0||s[i].y>WORLD||
+ (s[i].x-px)*(s[i].x-px)+(s[i].y-py)*(s[i].y-py)>330*330){s[i].on=0;continue;}for(j=0;j<EN;j++)if(e[j].on){float dx=s[i].x-e[j].x,dy=s[i].y-e[j].y;if(dx*dx+dy*dy<100){e[j].hp-=dmg;s[i].on=0;if(e[j].hp<=0){gem(e[j].x,e[j].y);e[j].on=0;kills++;}break;}}}
+ for(i=0;i<GEMS;i++)if(g[i].on){float dx=px-g[i].x,dy=py-g[i].y,d=sqrtf(dx*dx+dy*dy);if(d>620){g[i].on=0;continue;}if(d<14){g[i].on=0;xp++;if(xp>=need){xp-=need;lvl++;need*=1.25f;up=1;choice=0;}}else if(d<60&&d>0.1f){g[i].x+=dx/d*85*dt;g[i].y+=dy/d*85*dt;}}
 }
-static void draw(void){int i;char buf[64];sceGuStart(GU_DIRECT,list);sceGuClearColor(0xff10131c);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);
+static void draw(void){int i;char buf[64];
+ camx=px-240;camy=py-145;
+ if(camx<0)camx=0;if(camy<0)camy=0;
+ if(camx>WORLD-SW)camx=WORLD-SW;
+ if(camy>WORLD-SH)camy=WORLD-SH;
+ sceGuStart(GU_DIRECT,list);sceGuClearColor(0xff10131c);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);
  terrain();
- for(i=0;i<GEMS;i++)if(g[i].on)crystal(g[i].x,g[i].y,0xfff6d1ff);
- for(i=0;i<EN;i++)if(e[i].on){rect(e[i].x-7,e[i].y-4,14,9,0xff4c3957);crystal(e[i].x,e[i].y-5,0xffc55bea);rect(e[i].x-4,e[i].y,2,2,0xfff5b1ff);rect(e[i].x+3,e[i].y,2,2,0xfff5b1ff);}
- for(i=0;i<SHOTS;i++)if(s[i].on)disk(s[i].x,s[i].y,2,0xffe9f6ff);
- for(i=0;i<3;i++)if(!camp_done[i])camp(campx[i],campy[i],i);
- if(hurt<=0||frames%6<3)hero(px,py);
- for(i=0;i<3;i++)if(recruited[i])boyo(px-25+i*14,py+20,i);
+ for(i=0;i<GEMS;i++)if(g[i].on)crystal(g[i].x-camx,g[i].y-camy,0xfff6d1ff);
+ for(i=0;i<EN;i++)if(e[i].on){rect(e[i].x-camx-7,e[i].y-camy-4,14,9,0xff4c3957);crystal(e[i].x-camx,e[i].y-camy-5,0xffc55bea);rect(e[i].x-camx-4,e[i].y-camy,2,2,0xfff5b1ff);rect(e[i].x-camx+3,e[i].y-camy,2,2,0xfff5b1ff);}
+ for(i=0;i<SHOTS;i++)if(s[i].on)disk(s[i].x-camx,s[i].y-camy,2,0xffe9f6ff);
+ for(i=0;i<3;i++)if(!camp_done[i])camp(campx[i]-camx,campy[i]-camy,i);
+ if(hurt<=0||frames%6<3)hero(px-camx,py-camy);
+ for(i=0;i<3;i++)if(recruited[i])boyo(px-camx-25+i*14,py-camy+20,i);
  for(i=0;i<3;i++)if(!camp_done[i]){
  float dx=px-campx[i],dy=py-campy[i];
  if(dx*dx+dy*dy<36*36)text(160,242,"SQUARE TALK TO BOYO",1,0xffe8c8fa);
  }
  rect(0,0,SW,26,0xff211b2c);
+ snprintf(buf,sizeof(buf),"X%d Y%d",(int)px,(int)py);text(8,258,buf,1,0xffa8c6a8);
  text(8,3,"HP",1,0xffe7f3ff);rect(24,4,96,7,0xff402a35);rect(24,4,96*(hp/120),7,0xff50dc89);
  text(130,3,"XP",1,0xffe7f3ff);rect(146,4,96,7,0xff26384d);rect(146,4,96*(xp/need),7,0xff55cfff);
  snprintf(buf,sizeof(buf),"LV %d",lvl);text(253,3,buf,1,0xffe7f3ff);
