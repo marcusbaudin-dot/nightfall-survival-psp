@@ -2,6 +2,7 @@
 #include <pspdisplay.h>
 #include <pspgu.h>
 #include <pspctrl.h>
+#include <pspge.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -69,7 +70,64 @@ static unsigned int hash(int x,int y){unsigned int n=(unsigned int)x*374761393u+
 static int rockcell(int cx,int cy){unsigned int n;if(cx<0||cy<0||cx>=64||cy>=64)return 1;if(cx>=29&&cx<=35&&cy>=29&&cy<=35)return 0;n=hash(cx/2,cy/2);return (n%13==0 || (n%19==1 && (cx+cy)%3!=0));}
 static int blocked(float x,float y){int cx=(int)x/64,cy=(int)y/64;if(x<16||y<16||x>WORLD-16||y>WORLD-16)return 1;return rockcell(cx,cy);}
 static void crystal(float x,float y,unsigned int c){rect(x-2,y-5,4,9,c);rect(x-4,y-2,2,4,c);rect(x+2,y-3,2,5,c);rect(x-1,y-4,1,6,0xffe7f7ff);}
-static void hero(float x,float y){int step=walking&&((frames/7)&1)?2:0;rect(x-7,y+6+step,5,6,0xff4b3428);rect(x+2,y+6-step,5,6,0xff4b3428);rect(x-8,y-6,16,13,0xff252531);rect(x-8,y-5,7,11,0xff3434b7);rect(x+1,y-5,7,11,0xff3434b7);rect(x-7,y-4,14,2,0xff171724);rect(x-6,y-13,12,9,0xffc18c65);rect(x-7,y-15,14,4,0xff36b4d7);rect(x-6,y-10,12,3,0xff322b22);if(facing==3)rect(x-6,y-10,12,7,0xff37261f);rect(x-5,y-9,4,2,0xff17151a);rect(x+1,y-9,4,2,0xff17151a);rect(x-5,y-5,10,4,0xff342922);rect(x+10,y-14,2,21,0xff37689b);rect(x+8,y-15,8,5,0xffc6c8d7);crystal(x+14,y-15,0xffec73db);}
+/* Four 16x24 frames packed in a 64x32 RGBA8888 texture.
+   Generated once at startup, not drawn as dozens of GU rectangles per frame. */
+typedef struct __attribute__((aligned(4))) {float u,v,x,y,z;} TV;
+static unsigned int __attribute__((aligned(16))) marc_atlas[64*32];
+static void pix(int frame,int x,int y,unsigned int c){
+ if(x>=0&&x<16&&y>=0&&y<24)marc_atlas[y*64+frame*16+x]=c;
+}
+static void box(int f,int x,int y,int w,int h,unsigned int c){
+ int i,j;for(j=0;j<h;j++)for(i=0;i<w;i++)pix(f,x+i,y+j,c);
+}
+static void make_marc_atlas(void){
+ int f,step;
+ memset(marc_atlas,0,sizeof(marc_atlas));
+ for(f=0;f<4;f++){
+ step=(f&1)?2:0;
+ /* Boots, brown trousers, red-and-black plaid jacket. */
+ box(f,3,19+step,4,5,0xff463127);box(f,9,19-step,4,5,0xff463127);
+ box(f,3,15,10,6,0xff5c4938);
+ box(f,2,10,12,8,0xff272baf);
+ box(f,2,11,12,2,0xff252330);
+ box(f,5,10,2,8,0xff252330);box(f,10,10,2,8,0xff252330);
+ box(f,2,14,12,2,0xff252330);
+ box(f,1,11,2,7,0xffbd8b68);box(f,13,11,2,7,0xffbd8b68);
+ /* Beard, glasses and bright ochre toque. */
+ box(f,3,3,10,10,0xffbb8c65);
+ box(f,3,8,10,5,0xff35251e);
+ box(f,2,2,12,4,0xff2cb4d9);
+ box(f,4,6,3,2,0xff151820);box(f,9,6,3,2,0xff151820);
+ box(f,7,6,2,1,0xff151820);
+ box(f,6,10,4,1,0xffc9b7a0);
+ if(f==2)box(f,3,6,10,5,0xff35251e); /* back-facing beard/hair */
+ if(f==1){box(f,3,6,3,2,0xffbb8c65);box(f,10,6,3,2,0xff151820);}
+ if(f==3){box(f,10,6,3,2,0xffbb8c65);box(f,3,6,3,2,0xff151820);}
+ /* Axe with amethyst head. */
+ box(f,15,5,1,15,0xff9b7040);box(f,12,4,4,4,0xffbec4d5);
+ pix(f,13,4,0xffeb7ce5);pix(f,14,5,0xffeb7ce5);
+ }
+ sceKernelDcacheWritebackAll();
+}
+static void hero(float x,float y){
+ TV *v=(TV*)sceGuGetMemory(2*sizeof(TV));
+ int frame=facing==3?2:facing==1?1:facing==2?3:0;
+ if(walking&&((frames/7)&1))frame=(frame+1)%4;
+ sceGuEnable(GU_TEXTURE_2D);
+ sceGuEnable(GU_BLEND);
+ sceGuBlendFunc(GU_ADD,GU_SRC_ALPHA,GU_ONE_MINUS_SRC_ALPHA,0,0);
+ sceGuTexMode(GU_PSM_8888,0,0,0);
+ sceGuTexImage(0,64,32,64,marc_atlas);
+ sceGuTexFunc(GU_TFX_REPLACE,GU_TCC_RGBA);
+ sceGuTexFilter(GU_NEAREST,GU_NEAREST);
+ sceGuTexWrap(GU_CLAMP,GU_CLAMP);
+ sceGuColor(0xffffffff);
+ v[0]=(TV){frame*16,0,x-8,y-16,0};
+ v[1]=(TV){frame*16+16,24,x+8,y+8,0};
+ sceGuDrawArray(GU_SPRITES,GU_TEXTURE_32BITF|GU_VERTEX_32BITF|GU_TRANSFORM_2D,2,0,v);
+ sceGuDisable(GU_TEXTURE_2D);
+ sceGuDisable(GU_BLEND);
+}
 static void boyo(float x,float y,int who){unsigned int shirt[6]={0xffddd9bf,0xff886044,0xff597b64,0xff753c93,0xff668856,0xffe1ba57};rect(x-6,y+5,5,6,0xff40343a);rect(x+1,y+5,5,6,0xff40343a);rect(x-7,y-6,14,12,shirt[who]);rect(x-6,y-14,12,9,0xffc99b79);rect(x-7,y-16,14,4,who==2?0xffb6a47a:0xff3b2927);if(who==0)rect(x-6,y-11,12,3,0xff161820);if(who==1){rect(x-5,y-11,4,2,0xff181a25);rect(x+1,y-11,4,2,0xff181a25);}if(who==2)rect(x+8,y-11,2,16,0xff91dbef);if(who==5)disk(x+10,y-3,3,0xffffffff);}
 static void camp(float x,float y,int who){rect(x-29,y-24,58,48,0xff29263e);rect(x-27,y-22,54,44,0xff45405a);rect(x-23,y-18,46,6,0xff73654b);rect(x-22,y+14,44,5,0xff71604b);crystal(x-19,y+8,0xffec73db);boyo(x+6,y+2,who);}
 static void drawpoi(float x,float y,int type){unsigned int c=type==0?0xff7cdb73:type==1?0xff57d6ff:0xff61c5e8;rect(x-13,y-7,26,18,0xff343143);rect(x-11,y+7,22,4,0xff817366);if(type==0){rect(x-2,y-9,4,16,c);rect(x-8,y-3,16,4,c);}else if(type==1){crystal(x,y-3,c);}else{rect(x-9,y-5,18,12,0xff42607b);rect(x-9,y-5,18,3,c);}}
@@ -136,4 +194,4 @@ if(scene==3){rect(80,85,320,112,0xff28243a);text(144,100,"NIGHT HAS FALLEN",2,0x
 sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuSwapBuffers();}
 static int exit_cb(int a,int b,void*c){(void)a;(void)b;(void)c;sceKernelExitGame();return 0;}
 static int cb_thread(SceSize a,void*b){(void)a;(void)b;int cb=sceKernelCreateCallback("Exit Callback",exit_cb,0);sceKernelRegisterExitCallback(cb);sceKernelSleepThreadCB();return 0;}
-int main(void){int th=sceKernelCreateThread("Callback Thread",cb_thread,0x11,0xFA0,0,0);if(th>=0)sceKernelStartThread(th,0,0);sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);sceGuInit();sceGuStart(GU_DIRECT,list);sceGuDrawBuffer(GU_PSM_8888,(void*)0,BW);sceGuDispBuffer(SW,SH,(void*)0x88000,BW);sceGuDepthBuffer((void*)0x110000,BW);sceGuOffset(2048-SW/2,2048-SH/2);sceGuViewport(2048,2048,SW,SH);sceGuDepthRange(65535,0);sceGuScissor(0,0,SW,SH);sceGuEnable(GU_SCISSOR_TEST);sceGuDisable(GU_DEPTH_TEST);sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuDisplay(GU_TRUE);reset();scene=0;for(;;){SceCtrlData p;sceCtrlReadBufferPositive(&p,1);update(&p);draw();frames++;}return 0;}
+int main(void){int th=sceKernelCreateThread("Callback Thread",cb_thread,0x11,0xFA0,0,0);if(th>=0)sceKernelStartThread(th,0,0);sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);sceGuInit();make_marc_atlas();sceGuStart(GU_DIRECT,list);sceGuDrawBuffer(GU_PSM_8888,(void*)0,BW);sceGuDispBuffer(SW,SH,(void*)0x88000,BW);sceGuDepthBuffer((void*)0x110000,BW);sceGuOffset(2048-SW/2,2048-SH/2);sceGuViewport(2048,2048,SW,SH);sceGuDepthRange(65535,0);sceGuScissor(0,0,SW,SH);sceGuEnable(GU_SCISSOR_TEST);sceGuDisable(GU_DEPTH_TEST);sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuDisplay(GU_TRUE);reset();scene=0;for(;;){SceCtrlData p;sceCtrlReadBufferPositive(&p,1);update(&p);draw();frames++;}return 0;}
