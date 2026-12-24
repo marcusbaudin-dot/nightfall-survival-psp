@@ -10,7 +10,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out source
+        uses: actions/checkout@v5
 
       - name: Compile PSP homebrew
         run: |
@@ -20,7 +21,7 @@ jobs:
             pspdev/pspdev:latest make
 
       - name: Upload EBOOT.PBP
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Nightfall-Survival-EBOOT
           path: EBOOT.PBP
