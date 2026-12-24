@@ -24,6 +24,14 @@ static unsigned int seed=0x5a17c9e3;
 static float px=240,py=136,hp=100,xp=0,need=10,spawn=0,fire=0,hurt=0;
 static int lvl=1,kills=0,secs=0,dmg=1,rate=1,spd=0,up=0,choice=0,dead=0,frames=0;
 static unsigned int oldbuttons=0;
+/* 0 title, 1 playing, 2 encounter, 3 game over */
+static int scene=0, encounter=0, recruited[3]={0,0,0}, camp_done[3]={0,0,0};
+static int companion=0;
+static const char *boyos[3]={"JORY", "JESSE", "CHUCK"};
+static const char *wares[3]={"IRON FENCE", "LOCKRIDGE BOT", "FIELD FIX"};
+static const char *greetings[3]={"I HAVE A FIVE STAGE PLAN", "I BUILT THIS YESTERDAY", "EVERYONE IS APPRECIATED"};
+static const float campx[3]={85,392,238}, campy[3]={205,85,215};
+
 static unsigned int rnd(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;}
 static float rf(void){return (rnd()&65535)/65535.0f;}
 static void tri(float x1,float y1,float x2,float y2,float x3,float y3,unsigned int c){
@@ -91,27 +99,83 @@ static void text(int x,int y,const char *str,int scale,unsigned int color){
  x+=6*scale;
  }
 }
+/* Pixel-art figures assembled from tiny opaque rectangles: no external textures. */
+static void crystal(float x,float y,unsigned int c){
+ rect(x-2,y-5,4,9,c);rect(x-4,y-2,2,4,c);rect(x+2,y-3,2,5,c);
+ rect(x-1,y-4,1,6,0xffe7f7ff);
+}
+static void hero(float x,float y){
+ /* Marc: yellow toque, dark beard, glasses, red plaid, boots and axe. */
+ rect(x-7,y+6,5,6,0xff4b3428);rect(x+2,y+6,5,6,0xff4b3428);
+ rect(x-8,y-6,16,13,0xff252531);rect(x-8,y-5,7,11,0xff3030b8);
+ rect(x+1,y-5,7,11,0xff3030b8);rect(x-7,y-4,14,2,0xff151724);
+ rect(x-6,y-13,12,9,0xffc18c65);rect(x-7,y-15,14,4,0xff36b4d7);
+ rect(x-6,y-10,12,3,0xff322b22);rect(x-5,y-9,4,2,0xff17151a);rect(x+1,y-9,4,2,0xff17151a);
+ rect(x-5,y-5,10,4,0xff342922);
+ rect(x+10,y-14,2,21,0xff37689b);rect(x+8,y-15,8,5,0xffc6c8d7);crystal(x+14,y-15,0xffec73db);
+}
+static void boyo(float x,float y,int who){
+ unsigned int shirt=who==0?0xffddd9bf:who==1?0xff886044:0xff597b64;
+ rect(x-6,y+5,5,6,0xff40343a);rect(x+1,y+5,5,6,0xff40343a);
+ rect(x-7,y-6,14,12,shirt);rect(x-6,y-14,12,9,0xffc99b79);
+ rect(x-7,y-16,14,4,who==2?0xffb6a47a:0xff3b2927);
+ if(who==0){rect(x-6,y-11,12,3,0xff161820);rect(x-3,y+1,6,3,0xff987c62);}
+ if(who==1){rect(x-5,y-11,4,2,0xff181a25);rect(x+1,y-11,4,2,0xff181a25);rect(x-4,y-3,8,9,0xff6b6852);}
+ if(who==2){rect(x-4,y-5,8,4,0xff513b29);rect(x+8,y-11,2,16,0xff91dbef);}
+}
+static void camp(float x,float y,int who){
+ rect(x-29,y-24,58,48,0xff29263e);rect(x-27,y-22,54,44,0xff45405a);
+ rect(x-23,y-18,46,6,0xff73654b);rect(x-22,y+14,44,5,0xff71604b);
+ crystal(x-19,y+8,0xffec73db);boyo(x+6,y+2,who);
+}
 static void spawn_enemy(void){int i;for(i=0;i<EN;i++)if(!e[i].on){float a=rf()*2*PI,x=px+cosf(a)*175,y=py+sinf(a)*175;if(x<8)x=8;if(x>SW-8)x=SW-8;if(y<24)y=24;if(y>SH-8)y=SH-8;e[i]=(E){x,y,2.0f+(secs/45)*0.4f,1};return;}}
 static void shoot(void){int i,t=-1;float best=1e12f;for(i=0;i<EN;i++)if(e[i].on){float dx=e[i].x-px,dy=e[i].y-py,d=dx*dx+dy*dy;if(d<best){best=d;t=i;}}if(t<0)return;for(i=0;i<SHOTS;i++)if(!s[i].on){float dx=e[t].x-px,dy=e[t].y-py,l=sqrtf(dx*dx+dy*dy);if(l<0.1f)l=0.1f;s[i]=(S){px,py,dx/l*210,dy/l*210,1};return;}}
 static void gem(float x,float y){int i;for(i=0;i<GEMS;i++)if(!g[i].on){g[i]=(G){x,y,1};return;}}
-static void reset(void){memset(e,0,sizeof(e));memset(s,0,sizeof(s));memset(g,0,sizeof(g));px=240;py=136;hp=100;xp=0;need=10;spawn=fire=hurt=0;lvl=1;kills=secs=0;dmg=rate=1;spd=up=choice=dead=0;frames=0;}
+static void reset(void){scene=1;encounter=0;companion=0;memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));memset(e,0,sizeof(e));memset(s,0,sizeof(s));memset(g,0,sizeof(g));px=240;py=136;hp=100;xp=0;need=10;spawn=fire=hurt=0;lvl=1;kills=secs=0;dmg=rate=1;spd=up=choice=dead=0;frames=0;}
 static void update(SceCtrlData *p){float dt=1.0f/30.0f;int i,j;unsigned int pressed=p->Buttons&~oldbuttons;oldbuttons=p->Buttons;
- if(dead){if(pressed&PSP_CTRL_START)reset();return;}
+ if(scene==0){if(pressed&PSP_CTRL_START)reset();return;}
+ if(scene==2){if(pressed&PSP_CTRL_CIRCLE){scene=1;return;}
+ if(pressed&PSP_CTRL_CROSS){
+ if(!recruited[encounter]){recruited[encounter]=1;companion++;}
+ if(encounter==0){hp+=15;if(hp>120)hp=120;}
+ if(encounter==1){dmg++;}
+ if(encounter==2){hp+=35;if(hp>120)hp=120;}
+ camp_done[encounter]=1;scene=1;
+ }return;}
+ if(dead){scene=3;if(pressed&PSP_CTRL_START)reset();return;}
+ if(scene==3){if(pressed&PSP_CTRL_START)reset();return;}
  if(up){if(pressed&PSP_CTRL_UP)choice=0;if(pressed&PSP_CTRL_DOWN)choice=1;
  if(pressed&PSP_CTRL_CROSS){if(choice==0){dmg++;rate++;}else{hp+=20;if(hp>120)hp=120;spd++;}up=0;}return;}
  float ax=0,ay=0;if(p->Lx<105)ax=-1;else if(p->Lx>150)ax=1;if(p->Ly<105)ay=-1;else if(p->Ly>150)ay=1;float l=sqrtf(ax*ax+ay*ay);if(l>0){ax/=l;ay/=l;}px+=ax*(112+spd*10)*dt;py+=ay*(112+spd*10)*dt;if(px<8)px=8;if(px>SW-8)px=SW-8;if(py<24)py=24;if(py>SH-8)py=SH-8;
+ /* Three discoverable safe camps; stand near one and press Square. */
+ for(i=0;i<3;i++)if(!camp_done[i]){
+ float cx=px-campx[i],cy=py-campy[i];
+ if(cx*cx+cy*cy<36*36 && (pressed&PSP_CTRL_SQUARE)){encounter=i;scene=2;return;}
+ }
  if(frames%30==0)secs++;spawn+=dt;{float sr=0.85f-secs/240.0f;if(sr<0.22f)sr=0.22f;if(spawn>=sr){spawn=0;spawn_enemy();if(secs>45&&rf()<0.3f)spawn_enemy();}}
  fire+=dt;if(fire>=0.75f/(1+rate*0.18f)){fire=0;shoot();}if(hurt>0)hurt-=dt;
+ /* Companions add modest periodic auto-damage without changing the weapon system. */
+ if(companion>0 && frames%45==0){for(i=0;i<EN;i++)if(e[i].on){
+ float dx=e[i].x-px,dy=e[i].y-py;if(dx*dx+dy*dy<110*110){
+ e[i].hp-=companion;if(e[i].hp<=0){gem(e[i].x,e[i].y);e[i].on=0;kills++;}break;
+ }}}
+
  for(i=0;i<EN;i++)if(e[i].on){float dx=px-e[i].x,dy=py-e[i].y,d=sqrtf(dx*dx+dy*dy);if(d<0.1f)d=0.1f;e[i].x+=dx/d*38*dt;e[i].y+=dy/d*38*dt;if(d<14&&hurt<=0){hp-=10;hurt=0.65f;if(hp<=0){hp=0;dead=1;}}}
  for(i=0;i<SHOTS;i++)if(s[i].on){s[i].x+=s[i].vx*dt;s[i].y+=s[i].vy*dt;if(s[i].x<0||s[i].x>SW||s[i].y<0||s[i].y>SH){s[i].on=0;continue;}for(j=0;j<EN;j++)if(e[j].on){float dx=s[i].x-e[j].x,dy=s[i].y-e[j].y;if(dx*dx+dy*dy<100){e[j].hp-=dmg;s[i].on=0;if(e[j].hp<=0){gem(e[j].x,e[j].y);e[j].on=0;kills++;}break;}}}
  for(i=0;i<GEMS;i++)if(g[i].on){float dx=px-g[i].x,dy=py-g[i].y,d=sqrtf(dx*dx+dy*dy);if(d<14){g[i].on=0;xp++;if(xp>=need){xp-=need;lvl++;need*=1.25f;up=1;choice=0;}}else if(d<60&&d>0.1f){g[i].x+=dx/d*85*dt;g[i].y+=dy/d*85*dt;}}
 }
 static void draw(void){int i;char buf[64];sceGuStart(GU_DIRECT,list);sceGuClearColor(0xff10131c);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);
  for(i=0;i<SW;i+=32)rect(i,25,1,SH-25,0xff222735);for(i=25;i<SH;i+=32)rect(0,i,SW,1,0xff222735);
- for(i=0;i<GEMS;i++)if(g[i].on)disk(g[i].x,g[i].y,3,0xffffcf45);
- for(i=0;i<EN;i++)if(e[i].on)disk(e[i].x,e[i].y,7,0xff555bd0);
+ for(i=0;i<GEMS;i++)if(g[i].on)crystal(g[i].x,g[i].y,0xfff6d1ff);
+ for(i=0;i<EN;i++)if(e[i].on){rect(e[i].x-7,e[i].y-4,14,9,0xff4c3957);crystal(e[i].x,e[i].y-5,0xffc55bea);rect(e[i].x-4,e[i].y,2,2,0xfff5b1ff);rect(e[i].x+3,e[i].y,2,2,0xfff5b1ff);}
  for(i=0;i<SHOTS;i++)if(s[i].on)disk(s[i].x,s[i].y,2,0xffe9f6ff);
- if(hurt<=0||frames%6<3)disk(px,py,8,0xff54e0a0);
+ for(i=0;i<3;i++)if(!camp_done[i])camp(campx[i],campy[i],i);
+ if(hurt<=0||frames%6<3)hero(px,py);
+ for(i=0;i<3;i++)if(recruited[i])boyo(px-25+i*14,py+20,i);
+ for(i=0;i<3;i++)if(!camp_done[i]){
+ float dx=px-campx[i],dy=py-campy[i];
+ if(dx*dx+dy*dy<36*36)text(160,242,"SQUARE TALK TO BOYO",1,0xffe8c8fa);
+ }
  rect(0,0,SW,26,0xff211b2c);
  text(8,3,"HP",1,0xffe7f3ff);rect(24,4,96,7,0xff402a35);rect(24,4,96*(hp/120),7,0xff50dc89);
  text(130,3,"XP",1,0xffe7f3ff);rect(146,4,96,7,0xff26384d);rect(146,4,96*(xp/need),7,0xff55cfff);
@@ -119,7 +183,18 @@ static void draw(void){int i;char buf[64];sceGuStart(GU_DIRECT,list);sceGuClearC
  snprintf(buf,sizeof(buf),"KILLS %d",kills);text(310,3,buf,1,0xffe7f3ff);
  snprintf(buf,sizeof(buf),"%02d:%02d",secs/60,secs%60);text(430,3,buf,1,0xffffd78a);
  snprintf(buf,sizeof(buf),"%d/120",(int)hp);text(24,15,buf,1,0xffd4e6f3);
- if(up){rect(73,62,334,155,0xff171323);rect(77,66,326,147,0xff332448);
+ if(scene==0){rect(40,42,400,180,0xff28213d);
+ text(90,63,"NIGHTFALL SURVIVAL",2,0xffc6b1ff);
+ text(112,111,"CRYSTAL PALACE FARMS",1,0xff7ee4ff);
+ text(140,150,"PRESS START",2,0xffffd78a);
+ text(110,193,"MARC AND THE BOYOS",1,0xffd3c2ed);}
+ if(scene==2){rect(58,54,364,168,0xff201b34);rect(64,60,352,156,0xff423251);
+ snprintf(buf,sizeof(buf),"%s SAFE CAMP",boyos[encounter]);text(110,74,buf,2,0xffa8f3ff);
+ text(91,112,greetings[encounter],1,0xffffdc9d);
+ snprintf(buf,sizeof(buf),"BONUS %s",wares[encounter]);text(91,143,buf,1,0xffe6b8ff);
+ text(91,174,"X RECRUIT AND TAKE BONUS",1,0xffffffff);
+ text(91,195,"O LEAVE CAMP",1,0xffe9b6c9);}
+ if(up && scene==1){rect(73,62,334,155,0xff171323);rect(77,66,326,147,0xff332448);
  text(128,75,"CRYSTAL AWAKENING",2,0xff79eaff);
  text(104,100,"CHOOSE YOUR UPGRADE",1,0xffe9e4ff);
  rect(95,116,290,35,choice==0?0xff4e567d:0xff292b42);
@@ -128,10 +203,10 @@ static void draw(void){int i;char buf[64];sceGuStart(GU_DIRECT,list);sceGuClearC
  text(108,163,"CRYSTAL VIGOR",1,0xffffffff);text(108,176,"HEAL 20 HP AND MOVE FASTER",1,0xffa8d8f4);
  text(131,201,"UP DOWN SELECT  X CONFIRM",1,0xffe8c8fa);
  }
- if(dead){rect(80,85,320,112,0xff28243a);text(144,100,"NIGHT HAS FALLEN",2,0xffee819b);
+ if(scene==3){rect(80,85,320,112,0xff28243a);text(144,100,"NIGHT HAS FALLEN",2,0xffee819b);
  snprintf(buf,sizeof(buf),"TIME %02d:%02d   KILLS %d",secs/60,secs%60,kills);text(130,136,buf,1,0xffffffff);
  text(145,168,"PRESS START TO RESTART",1,0xffe5c15a);}
  sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuSwapBuffers();}
 static int exit_cb(int a,int b,void*c){(void)a;(void)b;(void)c;sceKernelExitGame();return 0;}
 static int cb_thread(SceSize a,void*b){(void)a;(void)b;int cb=sceKernelCreateCallback("Exit Callback",exit_cb,0);sceKernelRegisterExitCallback(cb);sceKernelSleepThreadCB();return 0;}
-int main(void){int th=sceKernelCreateThread("Callback Thread",cb_thread,0x11,0xFA0,0,0);if(th>=0)sceKernelStartThread(th,0,0);sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);sceGuInit();sceGuStart(GU_DIRECT,list);sceGuDrawBuffer(GU_PSM_8888,(void*)0,BW);sceGuDispBuffer(SW,SH,(void*)0x88000,BW);sceGuDepthBuffer((void*)0x110000,BW);sceGuOffset(2048-SW/2,2048-SH/2);sceGuViewport(2048,2048,SW,SH);sceGuDepthRange(65535,0);sceGuScissor(0,0,SW,SH);sceGuEnable(GU_SCISSOR_TEST);sceGuDisable(GU_DEPTH_TEST);sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuDisplay(GU_TRUE);reset();for(;;){SceCtrlData p;sceCtrlReadBufferPositive(&p,1);update(&p);draw();frames++;}return 0;}
+int main(void){int th=sceKernelCreateThread("Callback Thread",cb_thread,0x11,0xFA0,0,0);if(th>=0)sceKernelStartThread(th,0,0);sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);sceGuInit();sceGuStart(GU_DIRECT,list);sceGuDrawBuffer(GU_PSM_8888,(void*)0,BW);sceGuDispBuffer(SW,SH,(void*)0x88000,BW);sceGuDepthBuffer((void*)0x110000,BW);sceGuOffset(2048-SW/2,2048-SH/2);sceGuViewport(2048,2048,SW,SH);sceGuDepthRange(65535,0);sceGuScissor(0,0,SW,SH);sceGuEnable(GU_SCISSOR_TEST);sceGuDisable(GU_DEPTH_TEST);sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuDisplay(GU_TRUE);reset();scene=0;for(;;){SceCtrlData p;sceCtrlReadBufferPositive(&p,1);update(&p);draw();frames++;}return 0;}
