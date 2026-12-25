@@ -1,4 +1,3 @@
-
 name: Build Nightfall Survival PSP
 
 on:
@@ -12,6 +11,9 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v5
+
+      - name: Apply visual update
+        run: python3 build_visual_update.py
 
       - name: Compile PSP homebrew
         run: |
