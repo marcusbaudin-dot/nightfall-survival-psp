@@ -34,6 +34,16 @@ static unsigned int seed=0x5a17c9e3,oldbuttons=0;
 static float px=2048,py=2048,camx,camy,hp=100,maxhp=120,xp=0,need=10,spawn=0,fire=0,hurt=0,magnet=35;
 static int level=1,kills=0,seconds=0,frames=0,damage=1,rate=1,speed=0,dead=0,scene=0,upgrade=0,choice=0,opts[OPTIONS];
 static int facing=0,walking=0,weapon[4]={1,0,0,0},aura=0,regen=0,companions=0;
+#define CHESTS 4
+#define REWARDS 7
+typedef struct {float x,y;int on,boss;} Chest;
+static Chest chests[CHESTS];
+static int near_chest=-1,open_chest=-1,reward_id=0;
+static int relic_damage=0,relic_lightning=0,relic_turret=0,relic_aura=0;
+static int dash_frames=0,dash_cooldown=0;
+static float dash_x=0,dash_y=0;
+static const char *reward_names[REWARDS]={"PRISMATIC HEART","LUMBERJACK BLESSING","CRYSTAL VACUUM","OVERCHARGED CORE","LOCKRIDGE PROTOTYPE","COCONUT RELIC","EVOLUTION STONE"};
+static const char *reward_desc[REWARDS]={"MAX HP PLUS 30","ALL WEAPONS HIT HARDER","COLLECT NEARBY XP","LIGHTNING DAMAGE BOOST","TURRET DAMAGE BOOST","AURA AND MAGNET BOOST","EVOLVE A WEAPON"};
 static int wave_time=0, wave_hit[EN],sky_time=0,sky_count=0;
 static float sky_x[EN],sky_y[EN],wave_x,wave_y;
 static int recruited[BOYOS],camp_done[BOYOS],encounter=0,nearpoi=-1,nearcamp=-1;
@@ -189,10 +199,11 @@ static void drawpoi(float x,float y,int type){unsigned int c=type==0?0xff7cdb73:
 static void terrain(void){int tx,ty,x,y,cx,cy;unsigned int n;rect(0,26,SW,SH-26,0xff242b24);for(ty=(int)camy/16;ty<((int)camy+SH)/16+2;ty++)for(tx=(int)camx/16;tx<((int)camx+SW)/16+2;tx++){x=tx*16-(int)camx;y=ty*16-(int)camy;cx=tx/4;cy=ty/4;if(rockcell(cx,cy)){rect(x,y,16,16,0xff4b4856);rect(x+1,y+1,14,3,0xff777080);if((tx+ty)%4==0)rect(x+3,y+6,6,3,0xff383846);}else{n=hash(tx,ty);if((n&7u)==0)rect(x+2,y+7,5,2,0xff3c4930);if((n&15u)==1){rect(x+9,y+4,2,6,0xff477041);rect(x+7,y+6,6,2,0xff477041);}if((n&31u)==2)rect(x+4,y+10,5,3,0xff77717c);if((n&127u)==12)crystal(x+8,y+10,0xffc55bea);}}}
 static void gem(float x,float y,int value){int i;for(i=0;i<GEMS;i++)if(!gems[i].on){gems[i]=(Gem){x,y,1,value};return;}}
 static void effect(float x1,float y1,float x2,float y2,int kind){int k;for(k=0;k<24;k++)if(effects[k].life<=0){effects[k]=(Effect){x1,y1,x2,y2,kind==0?8:13,kind};return;}}
+static void drop_chest(float x,float y,int boss){int k;
+ for(k=0;k<CHESTS;k++)if(!chests[k].on){chests[k]=(Chest){x,y,1,boss};return;}
+}
 static void hit(int i,float dmg){if(!enemies[i].on)return;enemies[i].hp-=dmg;effect(enemies[i].x,enemies[i].y-5,enemies[i].x,enemies[i].y-12,2);if(enemies[i].hp<=0){
- if(enemies[i].type==4){maxhp+=15;hp=CLAMP(hp+15,0,maxhp);}
- if(enemies[i].type==5)damage+=2;
- if(enemies[i].type==6)magnet+=35;
+ if(enemies[i].type>=4)drop_chest(enemies[i].x,enemies[i].y,enemies[i].type);
  gem(enemies[i].x,enemies[i].y,enemies[i].type==6?35:enemies[i].type>=4?20:enemies[i].type==3?5:enemies[i].type==2?3:enemies[i].type==1?1:2);enemies[i].on=0;kills++;}}
 static int nearest(float x,float y,float maxdist){int i,t=-1;float best=maxdist*maxdist;for(i=0;i<EN;i++)if(enemies[i].on){float dx=enemies[i].x-x,dy=enemies[i].y-y,d=dx*dx+dy*dy;if(d<best){best=d;t=i;}}return t;}
 static void fireat(int kind,float angle){int i,t=nearest(px,py,320);float dx,dy,l;if(t<0)return;dx=enemies[t].x-px;dy=enemies[t].y-py;l=sqrtf(dx*dx+dy*dy);if(l<0.1f)return;for(i=0;i<SHOTS;i++)if(!shots[i].on){float vx=dx/l,vy=dy/l;shots[i]=(Shot){px,py,(vx-vy*angle)*210,(vy+vx*angle)*210,1,kind};return;}}
@@ -235,6 +246,21 @@ static void skyfire(void){int i;sky_time=14;sky_count=0;
  }
 }
 static void apply(int id){switch(id){case 0:damage++;break;case 1:maxhp+=20;hp+=20;break;case 2:if(weapon[1]<3)weapon[1]++;break;case 3:if(aura<5)aura++;break;case 4:magnet+=18;break;case 5:if(speed<7)speed++;break;case 6:if(rate<12)rate++;break;case 7:if(regen<5)regen++;break;case 8:if(weapon[2]<5)weapon[2]++;break;case 9:if(weapon[3]<5)weapon[3]++;break;case 10:shockwave();break;case 11:skyfire();break;}if(hp>maxhp)hp=maxhp;}
+static void award_chest(int id){int i;
+ switch(id){
+ case 0:maxhp+=30;hp=CLAMP(hp+30,0,maxhp);break;
+ case 1:relic_damage++;break;
+ case 2:for(i=0;i<GEMS;i++)if(gems[i].on){float dx=gems[i].x-px,dy=gems[i].y-py;
+ if(dx*dx+dy*dy<600*600){xp+=gems[i].value;gems[i].on=0;}}break;
+ case 3:relic_lightning+=2;if(weapon[2]==0)weapon[2]=1;break;
+ case 4:relic_turret+=2;if(weapon[3]==0)weapon[3]=1;break;
+ case 5:relic_aura++;if(aura<5)aura++;magnet+=20;break;
+ case 6:if(weapon[2]>0&&weapon[2]<3)weapon[2]=3;
+ else if(weapon[3]>0&&weapon[3]<3)weapon[3]=3;
+ else if(weapon[1]<3)weapon[1]=3;
+ else damage+=2;break;
+ }
+}
 static void initworld(void){int i,j,k;
  for(i=0;i<BOYOS;i++){
  int ok=0;for(j=0;j<500&&!ok;j++){
@@ -253,32 +279,54 @@ static void initworld(void){int i,j,k;
  if(!blocked(x,y)){pois[i]=(Poi){x,y,i%3,0};break;}
  }}
 }
-static void reset(void){boss_spawned[0]=boss_spawned[1]=boss_spawned[2]=0;
- coconut_enabled=(rnd()%100)<40;wave_time=sky_time=sky_count=0;memset(enemies,0,sizeof(enemies));memset(effects,0,sizeof(effects));memset(shots,0,sizeof(shots));memset(gems,0,sizeof(gems));memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));px=py=2048;camx=px-240;camy=py-145;hp=100;maxhp=120;xp=0;need=10;spawn=fire=hurt=0;level=1;kills=seconds=frames=0;damage=rate=1;speed=dead=upgrade=choice=0;magnet=35;aura=regen=companions=0;weapon[0]=1;weapon[1]=weapon[2]=weapon[3]=0;nearpoi=nearcamp=-1;scene=1;initworld();}
+static void reset(void){memset(chests,0,sizeof(chests));near_chest=open_chest=-1;relic_damage=relic_lightning=relic_turret=relic_aura=0;dash_frames=dash_cooldown=0;dash_x=dash_y=0;boss_spawned[0]=boss_spawned[1]=boss_spawned[2]=0;
+ coconut_enabled=(rnd()%100)<40;wave_time=sky_time=sky_count=0;memset(enemies,0,sizeof(enemies));memset(effects,0,sizeof(effects));memset(shots,0,sizeof(shots));memset(gems,0,sizeof(gems));memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));px=py=2048;camx=px-240;camy=py-145;hp=120;maxhp=120;xp=0;need=10;spawn=fire=hurt=0;level=1;kills=seconds=frames=0;damage=rate=1;speed=dead=upgrade=choice=0;magnet=35;aura=regen=companions=0;weapon[0]=1;weapon[1]=weapon[2]=weapon[3]=0;nearpoi=nearcamp=-1;scene=1;initworld();}
 static void update(SceCtrlData *p){int i,j;const float dt=1.0f/30.0f;unsigned int pressed=p->Buttons&~oldbuttons;float ax=0,ay=0,l;oldbuttons=p->Buttons;if(scene==0){if(pressed&PSP_CTRL_START)reset();return;}if(scene==3){if(pressed&PSP_CTRL_START)reset();return;}
+if(scene==5){if(pressed&PSP_CTRL_CROSS){award_chest(reward_id);chests[open_chest].on=0;scene=1;
+ if(xp>=need){xp-=need;level++;need*=1.25f;options();}}return;}
 if(scene==4){if(pressed&(PSP_CTRL_TRIANGLE|PSP_CTRL_CIRCLE))scene=1;return;}
 if(scene==1&&!upgrade&&(pressed&PSP_CTRL_TRIANGLE)){scene=4;return;}if(scene==2){if(pressed&PSP_CTRL_CIRCLE)scene=1;else if(pressed&PSP_CTRL_CROSS){if(!recruited[encounter]){recruited[encounter]=1;companions++;}if(encounter==0)hp+=15;if(encounter==1)damage++;if(encounter==2)hp+=35;if(encounter==3&&aura<5)aura++;if(encounter==4)rate++;if(encounter==5&&weapon[1]<3)weapon[1]++;hp=CLAMP(hp,0,maxhp);camp_done[encounter]=1;scene=1;}return;}
 if(upgrade){if(pressed&PSP_CTRL_UP)choice=(choice+OPTIONS-1)%OPTIONS;if(pressed&PSP_CTRL_DOWN)choice=(choice+1)%OPTIONS;if(pressed&PSP_CTRL_CROSS){apply(opts[choice]);upgrade=0;if(xp>=need){xp-=need;level++;need*=1.25f;options();}}return;}
+if(dash_cooldown>0)dash_cooldown--;
+if(pressed&PSP_CTRL_CIRCLE && dash_cooldown==0){
+ dash_x=facing==1?-1:facing==2?1:0;
+ dash_y=facing==3?-1:facing==0?1:0;
+ if(p->Lx<105)dash_x=-1;else if(p->Lx>150)dash_x=1;
+ if(p->Ly<105)dash_y=-1;else if(p->Ly>150)dash_y=1;
+ {float dl=sqrtf(dash_x*dash_x+dash_y*dash_y);if(dl>0){dash_x/=dl;dash_y/=dl;}}
+ dash_frames=8;dash_cooldown=55;
+}
 if(p->Lx<105)ax=-1;else if(p->Lx>150)ax=1;if(p->Ly<105)ay=-1;else if(p->Ly>150)ay=1;l=sqrtf(ax*ax+ay*ay);walking=l>0;if(l>0){ax/=l;ay/=l;if(fabsf(ax)>fabsf(ay))facing=ax>0?2:1;else facing=ay>0?0:3;}
 /* Resolve X and Y independently: walls stop movement, but allow sliding. */
-{float nx=px+ax*(112+speed*10)*dt,ny=py+ay*(112+speed*10)*dt;if(!blocked(nx-7,py-7)&&!blocked(nx+7,py+7))px=nx;if(!blocked(px-7,ny-7)&&!blocked(px+7,ny+7))py=ny;}
+{float vx=dash_frames>0?dash_x*360:ax*(112+speed*10);
+ float vy=dash_frames>0?dash_y*360:ay*(112+speed*10);
+ float nx=px+vx*dt,ny=py+vy*dt;
+ if(!blocked(nx-7,py-7)&&!blocked(nx+7,py+7))px=nx;
+ if(!blocked(px-7,ny-7)&&!blocked(px+7,ny+7))py=ny;
+ if(dash_frames>0)dash_frames--;
+}
+near_chest=-1;
+for(i=0;i<CHESTS;i++)if(chests[i].on){float dx=px-chests[i].x,dy=py-chests[i].y;
+ if(dx*dx+dy*dy<38*38){near_chest=i;
+ if(pressed&PSP_CTRL_SQUARE){open_chest=i;reward_id=(int)(rnd()%REWARDS);scene=5;return;}
+ break;}}
 nearcamp=nearpoi=-1;for(i=0;i<BOYOS;i++)if(!camp_done[i]){float dx=px-campx[i],dy=py-campy[i];if(dx*dx+dy*dy<38*38){nearcamp=i;if(pressed&PSP_CTRL_SQUARE){encounter=i;scene=2;return;}break;}}
-if(nearcamp<0)for(i=0;i<POIS;i++)if(!pois[i].used){float dx=px-pois[i].x,dy=py-pois[i].y;if(dx*dx+dy*dy<38*38){nearpoi=i;if(pressed&PSP_CTRL_SQUARE){pois[i].used=1;if(pois[i].type==0)hp+=45;if(pois[i].type==1)damage++;if(pois[i].type==2){maxhp+=15;hp+=15;}hp=CLAMP(hp,0,maxhp);nearpoi=-1;}break;}}
+if(nearcamp<0&&near_chest<0)for(i=0;i<POIS;i++)if(!pois[i].used){float dx=px-pois[i].x,dy=py-pois[i].y;if(dx*dx+dy*dy<38*38){nearpoi=i;if(pressed&PSP_CTRL_SQUARE){pois[i].used=1;if(pois[i].type==0)hp+=45;if(pois[i].type==1)damage++;if(pois[i].type==2){maxhp+=15;hp+=15;}hp=CLAMP(hp,0,maxhp);nearpoi=-1;}break;}}
 if(frames%15==0)update_navigation();
 if(frames%30==0)seconds++;
  if(seconds>=180&&!boss_spawned[0]){boss_spawned[0]=spawn_boss(4);}
  if(seconds>=360&&!boss_spawned[1]){boss_spawned[1]=spawn_boss(5);}
  if(seconds>=540&&coconut_enabled&&!boss_spawned[2]){boss_spawned[2]=spawn_boss(6);}spawn+=dt;{float sr=0.85f-seconds/240.0f;if(sr<0.22f)sr=0.22f;if(spawn>=sr){spawn=0;spawn_enemy();if(seconds>45&&rf()<0.3f)spawn_enemy();}}
 fire+=dt;if(fire>=0.75f/(1+rate*0.18f)){fire=0;fireat(0,0);if(weapon[1]>0)fireat(1,0.22f);if(weapon[1]>1)fireat(1,-0.22f);if(weapon[1]>=3)fireat(1,0.44f);}
-if(weapon[2]&&frames%(80-weapon[2]*12)==0){int t=nearest(px,py,150);if(t>=0){effect(px,py,enemies[t].x,enemies[t].y,0);hit(t,2+weapon[2]);
+if(weapon[2]&&frames%(80-weapon[2]*12)==0){int t=nearest(px,py,150);if(t>=0){effect(px,py,enemies[t].x,enemies[t].y,0);hit(t,2+weapon[2]+relic_lightning+relic_damage);
  if(weapon[2]>=3){int u=nearest(enemies[t].x+20,enemies[t].y+20,100);
  if(u>=0&&u!=t){effect(enemies[t].x,enemies[t].y,enemies[u].x,enemies[u].y,0);hit(u,1+weapon[2]);}}
 }}
-if(weapon[3]&&frames%(70-weapon[3]*10)==0){int t=nearest(px,py,220);if(t>=0){effect(px+18,py+14,enemies[t].x,enemies[t].y,1);hit(t,2+weapon[3]);
+if(weapon[3]&&frames%(70-weapon[3]*10)==0){int t=nearest(px,py,220);if(t>=0){effect(px+18,py+14,enemies[t].x,enemies[t].y,1);hit(t,2+weapon[3]+relic_turret+relic_damage);
  if(weapon[3]>=3){int u=nearest(px-20,py-20,190);if(u>=0&&u!=t){effect(px+18,py+14,enemies[u].x,enemies[u].y,1);hit(u,2+weapon[3]);}}
 }}
-if(companions&&frames%45==0){int t=nearest(px,py,110);if(t>=0)hit(t,companions);}
-if(aura&&frames%30==0)for(i=0;i<EN;i++)if(enemies[i].on){float dx=px-enemies[i].x,dy=py-enemies[i].y,r=36+aura*12;if(dx*dx+dy*dy<r*r)hit(i,aura);}
+if(companions&&frames%45==0){int t=nearest(px,py,110);if(t>=0)hit(t,companions+relic_damage);}
+if(aura&&frames%30==0)for(i=0;i<EN;i++)if(enemies[i].on){float dx=px-enemies[i].x,dy=py-enemies[i].y,r=36+aura*12;if(dx*dx+dy*dy<r*r)hit(i,aura+relic_aura+relic_damage);}
 if(wave_time>0){
  float radius=wave_time*9.0f;
  for(i=0;i<EN;i++)if(enemies[i].on&&!wave_hit[i]){
@@ -291,14 +339,19 @@ if(wave_time>0){
  for(i=0;i<24;i++)if(effects[i].life>0)effects[i].life--;
 if(regen&&frames%90==0)hp=CLAMP(hp+regen,0,maxhp);if(hurt>0)hurt-=dt;
 for(i=0;i<EN;i++)if(enemies[i].on){float dx=px-enemies[i].x,dy=py-enemies[i].y,d=sqrtf(dx*dx+dy*dy),vx,vy;if(enemies[i].type>=4){boss_step(i,dt);
- if(d<30&&hurt<=0){hp-=15;hurt=0.65f;if(hp<=0){hp=0;dead=1;scene=3;}}
+ if(d<30&&hurt<=0&&dash_frames==0){hp-=15;hurt=0.65f;if(hp<=0){hp=0;dead=1;scene=3;}}
  continue;}
- if(d>500){enemies[i].on=0;continue;}if(d<0.1f)d=0.1f;vx=dx/d*(enemies[i].type==1?53:enemies[i].type==2?26:enemies[i].type==3?21:enemies[i].type>=4?19:38)*dt;vy=dy/d*(enemies[i].type==1?53:enemies[i].type==2?26:enemies[i].type==3?21:enemies[i].type>=4?19:38)*dt;if(!blocked(enemies[i].x+vx,enemies[i].y))enemies[i].x+=vx;if(!blocked(enemies[i].x,enemies[i].y+vy))enemies[i].y+=vy;if(d<(enemies[i].type>=4?29:enemies[i].type==3?23:enemies[i].type==2?18:14)&&hurt<=0){hp-=10;hurt=0.65f;if(hp<=0){hp=0;dead=1;scene=3;}}}
-for(i=0;i<SHOTS;i++)if(shots[i].on){shots[i].x+=shots[i].vx*dt;shots[i].y+=shots[i].vy*dt;{float dx=shots[i].x-px,dy=shots[i].y-py;if(dx*dx+dy*dy>330*330||blocked(shots[i].x,shots[i].y)){shots[i].on=0;continue;}}for(j=0;j<EN;j++)if(enemies[j].on){float dx=shots[i].x-enemies[j].x,dy=shots[i].y-enemies[j].y;if(dx*dx+dy*dy<(enemies[j].type>=4?625:enemies[j].type==3?225:100)){hit(j,damage);shots[i].on=0;break;}}}
+ if(d>500){enemies[i].on=0;continue;}if(d<0.1f)d=0.1f;vx=dx/d*(enemies[i].type==1?53:enemies[i].type==2?26:enemies[i].type==3?21:enemies[i].type>=4?19:38)*dt;vy=dy/d*(enemies[i].type==1?53:enemies[i].type==2?26:enemies[i].type==3?21:enemies[i].type>=4?19:38)*dt;if(!blocked(enemies[i].x+vx,enemies[i].y))enemies[i].x+=vx;if(!blocked(enemies[i].x,enemies[i].y+vy))enemies[i].y+=vy;if(d<(enemies[i].type>=4?29:enemies[i].type==3?23:enemies[i].type==2?18:14)&&hurt<=0&&dash_frames==0){hp-=10;hurt=0.65f;if(hp<=0){hp=0;dead=1;scene=3;}}}
+for(i=0;i<SHOTS;i++)if(shots[i].on){shots[i].x+=shots[i].vx*dt;shots[i].y+=shots[i].vy*dt;{float dx=shots[i].x-px,dy=shots[i].y-py;if(dx*dx+dy*dy>330*330||blocked(shots[i].x,shots[i].y)){shots[i].on=0;continue;}}for(j=0;j<EN;j++)if(enemies[j].on){float dx=shots[i].x-enemies[j].x,dy=shots[i].y-enemies[j].y;if(dx*dx+dy*dy<(enemies[j].type>=4?625:enemies[j].type==3?225:100)){hit(j,damage+relic_damage);shots[i].on=0;break;}}}
 for(i=0;i<GEMS;i++)if(gems[i].on){float dx=px-gems[i].x,dy=py-gems[i].y,d=sqrtf(dx*dx+dy*dy);if(d>900){gems[i].on=0;continue;}if(d<14){gems[i].on=0;xp+=gems[i].value;if(xp>=need){xp-=need;level++;need*=1.25f;options();}}else if(d<magnet&&d>0.1f){float speedgem=240+speed*15;if(speedgem<112+speed*10+80)speedgem=112+speed*10+80;gems[i].x+=dx/d*speedgem*dt;gems[i].y+=dy/d*speedgem*dt;}}
 }
 static void draw(void){int i;char buf[80];camx=CLAMP(px-240,0,WORLD-SW);camy=CLAMP(py-145,0,WORLD-SH);sceGuStart(GU_DIRECT,list);sceGuClearColor(0xff10131c);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);terrain();
 for(i=0;i<POIS;i++)if(!pois[i].used){float x=pois[i].x-camx,y=pois[i].y-camy;if(x>-30&&x<SW+30&&y>20&&y<SH+30)drawpoi(x,y,pois[i].type);}
+for(i=0;i<CHESTS;i++)if(chests[i].on){float x=chests[i].x-camx,y=chests[i].y-camy;
+ if(x>-20&&x<SW+20&&y>20&&y<SH+20){
+ rect(x-11,y-7,22,16,0xff62452c);rect(x-11,y-9,22,5,0xffb99a4d);
+ rect(x-2,y-8,5,16,0xffe7c86d);rect(x-12,y+7,24,3,0xff372b29);
+ }}
 for(i=0;i<GEMS;i++)if(gems[i].on){float gx=gems[i].x-camx,gy=gems[i].y-camy;int val=gems[i].value;
  crystal(gx,gy,val>=20?0xff4de5ff:val>=5?0xff8bf78b:val>=3?0xffe7b5ff:0xffffff35);
  if(val>=5)rect(gx-3,gy+5,6,2,0xffffffff);
@@ -334,6 +387,7 @@ rect(ex-4,ey-4,8,8,0xffffffff);
 }}
 if(weapon[3]>0){float x=px-camx+18,y=py-camy+14;rect(x-7,y-4,14,9,0xff586075);rect(x-3,y-8,6,5,0xff72e9ff);rect(x-9,y+4,4,3,0xff242b3b);rect(x+5,y+4,4,3,0xff242b3b);}
 for(i=0;i<BOYOS;i++)if(!camp_done[i]){float x=campx[i]-camx,y=campy[i]-camy;if(x>-50&&x<SW+50&&y>-50&&y<SH+50)camp(x,y,i);}
+if(dash_frames>0){rect(px-camx-11-dash_x*9,py-camy-10-dash_y*9,20,18,0xff4a556c);}
 if(hurt<=0||frames%6<3)hero(px-camx,py-camy);
 for(i=0;i<BOYOS;i++)if(recruited[i])boyo(px-camx-32+i*12,py-camy+22,i);
 if(aura&&scene==1)for(i=0;i<8;i++){float a=i*PI/4+frames*0.025f,r=36+aura*12;crystal(px-camx+cosf(a)*r,py-camy+sinf(a)*r,0xffeacb65);}
@@ -355,7 +409,8 @@ if(sky_time>0){int k,j;
  rect(x-9,y-9,18,18,0xfff0ffff);
  }}
 rect(0,0,SW,26,0xff211b2c);text(8,3,"HP",1,0xffe7f3ff);rect(24,4,96,7,0xff402a35);rect(24,4,96*(hp/maxhp),7,0xff50dc89);text(130,3,"XP",1,0xffe7f3ff);rect(146,4,96,7,0xff26384d);rect(146,4,96*(xp/need),7,0xff55cfff);snprintf(buf,sizeof(buf),"LV %d",level);text(253,3,buf,1,0xffe7f3ff);snprintf(buf,sizeof(buf),"KILLS %d",kills);text(310,3,buf,1,0xffe7f3ff);snprintf(buf,sizeof(buf),"%02d:%02d",seconds/60,seconds%60);text(430,3,buf,1,0xffffd78a);snprintf(buf,sizeof(buf),"%d/%d",(int)hp,(int)maxhp);text(24,15,buf,1,0xffd4e6f3);
-if(scene==1&&!upgrade){if(nearcamp>=0){snprintf(buf,sizeof(buf),"SQUARE TALK TO %s",names[nearcamp]);text(120,242,buf,1,0xffffe1a0);}else if(nearpoi>=0)text(120,242,"SQUARE ACTIVATE SHRINE",1,0xffa8f3ff);}
+if(scene==1&&!upgrade){if(near_chest>=0)text(132,242,"SQUARE OPEN BOSS CHEST",1,0xffffdc9d);else if(nearcamp>=0){snprintf(buf,sizeof(buf),"SQUARE TALK TO %s",names[nearcamp]);text(120,242,buf,1,0xffffe1a0);}else if(nearpoi>=0)text(120,242,"SQUARE ACTIVATE SHRINE",1,0xffa8f3ff);}
+if(scene==1&&dash_cooldown==0)text(370,258,"O DASH READY",1,0xffb4f6ff);
 /* Boss indicator: health bar and timed encounter warning. */
 for(i=0;i<EN;i++)if(enemies[i].on&&enemies[i].type>=4){
  float cap=enemies[i].type==4?90.0f:enemies[i].type==5?170.0f:230.0f;
@@ -367,6 +422,13 @@ for(i=0;i<EN;i++)if(enemies[i].on&&enemies[i].type>=4){
 if(scene==0){rect(40,42,400,180,0xff28213d);text(90,63,"NIGHTFALL SURVIVAL",2,0xffc6b1ff);text(112,111,"CRYSTAL PALACE FARMS",1,0xff7ee4ff);text(140,150,"PRESS START",2,0xffffd78a);text(110,193,"MARC AND THE BOYOS",1,0xffd3c2ed);}
 if(scene==2){rect(58,54,364,168,0xff201b34);rect(64,60,352,156,0xff423251);text(96,75,campnames[encounter],1,0xffa8f3ff);text(91,112,"RECRUIT A BOYO",1,0xffffdc9d);text(91,145,"GAIN A BONUS AND AN ALLY",1,0xffe6b8ff);text(91,174,"X RECRUIT",1,0xffffffff);text(91,195,"O LEAVE CAMP",1,0xffe9b6c9);}
 if(upgrade&&scene==1){rect(65,43,350,184,0xff171323);rect(69,47,342,176,0xff332448);text(128,55,"CRYSTAL AWAKENING",2,0xff79eaff);for(i=0;i<OPTIONS;i++){int yy=89+i*41;rect(83,yy,314,37,choice==i?0xff4e567d:0xff292b42);text(97,yy+4,upnames[opts[i]],1,0xffffffff);text(97,yy+19,updesc[opts[i]],1,0xffa8d8f4);}text(142,215,"UP DOWN SELECT X CONFIRM",1,0xffe8c8fa);}
+if(scene==5){
+ rect(65,55,350,160,0xff171323);rect(70,60,340,150,0xff44304d);
+ text(130,72,"BOSS TREASURE",2,0xffffd78a);
+ text(99,123,reward_names[reward_id],1,0xffffffff);
+ text(99,144,reward_desc[reward_id],1,0xffa8f3ff);
+ text(118,185,"X TAKE REWARD",1,0xffe9c6ff);
+}
 if(scene==4){
  rect(65,35,350,208,0xff171323);rect(69,39,342,200,0xff332448);
  text(130,48,"MARC WEAPON INVENTORY",1,0xffa8f3ff);
@@ -387,3 +449,4 @@ sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuSwapBuffers();}
 static int exit_cb(int a,int b,void*c){(void)a;(void)b;(void)c;sceKernelExitGame();return 0;}
 static int cb_thread(SceSize a,void*b){(void)a;(void)b;int cb=sceKernelCreateCallback("Exit Callback",exit_cb,0);sceKernelRegisterExitCallback(cb);sceKernelSleepThreadCB();return 0;}
 int main(void){int th=sceKernelCreateThread("Callback Thread",cb_thread,0x11,0xFA0,0,0);if(th>=0)sceKernelStartThread(th,0,0);sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);sceGuInit();make_marc_atlas();sceGuStart(GU_DIRECT,list);sceGuDrawBuffer(GU_PSM_8888,(void*)0,BW);sceGuDispBuffer(SW,SH,(void*)0x88000,BW);sceGuDepthBuffer((void*)0x110000,BW);sceGuOffset(2048-SW/2,2048-SH/2);sceGuViewport(2048,2048,SW,SH);sceGuDepthRange(65535,0);sceGuScissor(0,0,SW,SH);sceGuEnable(GU_SCISSOR_TEST);sceGuDisable(GU_DEPTH_TEST);sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuDisplay(GU_TRUE);reset();scene=0;for(;;){SceCtrlData p;sceCtrlReadBufferPositive(&p,1);update(&p);draw();frames++;}return 0;}
+ 
