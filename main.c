@@ -48,6 +48,17 @@ static int wave_time=0, wave_hit[EN],sky_time=0,sky_count=0;
 static float sky_x[EN],sky_y[EN],wave_x,wave_y;
 static int recruited[BOYOS],camp_done[BOYOS],encounter=0,nearpoi=-1,nearcamp=-1;
 static float campx[BOYOS],campy[BOYOS];
+static int palace_open=0, zone_now=-1, zone_notice=0;
+static const char *zone_names[BOYOS]={"THE FORTRESS","THE WORKSHOP","THE POWER STATION","THE HAUNTED WOODS","THE WILDERNESS","THE LOST FAIRWAY"};
+static const unsigned int ground_colors[BOYOS]={0xff313a32,0xff383332,0xff3c3930,0xff342a3a,0xff293c30,0xff354333};
+static const unsigned int accent_colors[BOYOS]={0xff8f7954,0xff6f8796,0xff5fc3e5,0xff9a61bc,0xff648a63,0xffb6a75b};
+static int recruited_count(void){int i,n=0;for(i=0;i<BOYOS;i++)n+=recruited[i]!=0;return n;}
+static int zone_at(float x,float y){int i,z=0;float best=1e30f;
+ for(i=0;i<BOYOS;i++){float dx=x-campx[i],dy=y-campy[i],d=dx*dx+dy*dy;
+ if(d<best){best=d;z=i;}}
+ return z;
+}
+
 static const char *names[BOYOS]={"JORY","JESSE","CHUCK","CAMDAWG","JEREMY","CODY"};
 static const char *campnames[BOYOS]={"JORY BUNKER","JESSE WORKSHOP","CHUCK SUPPLIES","HAUNTED CAMP","FOREST LOOKOUT","GOLF COURSE"};
 static const char *upnames[UPGRADES]={"SHARPENED SHARDS","IRON HEART","TWIN SHOT","CRYSTAL AURA","CRYSTAL MAGNET","SWIFT BOOTS","RAPID FIRE","REGENERATION","LIGHTNING STAFF","LOCKRIDGE TURRET","CRYSTAL SHOCKWAVE","SKYFIRE STRIKE"};
@@ -194,9 +205,47 @@ static void hero(float x,float y){
  sceGuDisable(GU_BLEND);
 }
 static void boyo(float x,float y,int who){unsigned int shirt[6]={0xffddd9bf,0xff886044,0xff597b64,0xff753c93,0xff668856,0xffe1ba57};rect(x-6,y+5,5,6,0xff40343a);rect(x+1,y+5,5,6,0xff40343a);rect(x-7,y-6,14,12,shirt[who]);rect(x-6,y-14,12,9,0xffc99b79);rect(x-7,y-16,14,4,who==2?0xffb6a47a:0xff3b2927);if(who==0)rect(x-6,y-11,12,3,0xff161820);if(who==1){rect(x-5,y-11,4,2,0xff181a25);rect(x+1,y-11,4,2,0xff181a25);}if(who==2)rect(x+8,y-11,2,16,0xff91dbef);if(who==5)disk(x+10,y-3,3,0xffffffff);}
-static void camp(float x,float y,int who){rect(x-29,y-24,58,48,0xff29263e);rect(x-27,y-22,54,44,0xff45405a);rect(x-23,y-18,46,6,0xff73654b);rect(x-22,y+14,44,5,0xff71604b);crystal(x-19,y+8,0xffec73db);boyo(x+6,y+2,who);}
+static void camp(float x,float y,int who){rect(x-29,y-24,58,48,0xff29263e);rect(x-27,y-22,54,44,0xff45405a);rect(x-23,y-18,46,6,0xff73654b);rect(x-22,y+14,44,5,0xff71604b);crystal(x-19,y+8,accent_colors[who]);boyo(x+6,y+2,who);
+ if(who==0){rect(x-26,y-22,4,44,0xff8d8179);rect(x+22,y-22,4,44,0xff8d8179);}
+ if(who==1){rect(x-24,y-17,11,10,0xff738898);rect(x-20,y-23,3,6,0xffd0d6d8);}
+ if(who==2){rect(x-24,y-20,5,28,0xff6c849a);crystal(x-21,y-24,0xff73f3ff);}
+ if(who==3){disk(x-22,y-15,8,0xff7c5b9b);}
+ if(who==4){rect(x-24,y-25,5,26,0xff70503a);rect(x-29,y-29,16,9,0xff4b8654);}
+ if(who==5){rect(x-24,y-24,2,32,0xffe7e7e7);rect(x-22,y-24,13,8,0xff82b7dc);}
+}
+static void palace_gate(void){float x=2048-camx,y=2048-camy;
+ if(x<-90||x>SW+90||y<-90||y>SH+90)return;
+ rect(x-40,y-36,80,68,0xff342d47);
+ rect(x-34,y-31,68,61,0xff4f3d68);
+ crystal(x-29,y-28,0xffb36aff);crystal(x+29,y-28,0xffb36aff);
+ rect(x-17,y-24,34,53,palace_open?0xff62b5bb:0xff2c243b);
+ rect(x-3,y-25,6,55,palace_open?0xffb9faff:0xffac5db7);
+ if(!palace_open)rect(x-18,y+4,36,5,0xffb74c7a);
+}
 static void drawpoi(float x,float y,int type){unsigned int c=type==0?0xff7cdb73:type==1?0xff57d6ff:0xff61c5e8;rect(x-13,y-7,26,18,0xff343143);rect(x-11,y+7,22,4,0xff817366);if(type==0){rect(x-2,y-9,4,16,c);rect(x-8,y-3,16,4,c);}else if(type==1){crystal(x,y-3,c);}else{rect(x-9,y-5,18,12,0xff42607b);rect(x-9,y-5,18,3,c);}}
-static void terrain(void){int tx,ty,x,y,cx,cy;unsigned int n;rect(0,26,SW,SH-26,0xff242b24);for(ty=(int)camy/16;ty<((int)camy+SH)/16+2;ty++)for(tx=(int)camx/16;tx<((int)camx+SW)/16+2;tx++){x=tx*16-(int)camx;y=ty*16-(int)camy;cx=tx/4;cy=ty/4;if(rockcell(cx,cy)){rect(x,y,16,16,0xff4b4856);rect(x+1,y+1,14,3,0xff777080);if((tx+ty)%4==0)rect(x+3,y+6,6,3,0xff383846);}else{n=hash(tx,ty);if((n&7u)==0)rect(x+2,y+7,5,2,0xff3c4930);if((n&15u)==1){rect(x+9,y+4,2,6,0xff477041);rect(x+7,y+6,6,2,0xff477041);}if((n&31u)==2)rect(x+4,y+10,5,3,0xff77717c);if((n&127u)==12)crystal(x+8,y+10,0xffc55bea);}}}
+static void terrain(void){int tx,ty,x,y,cx,cy,z;unsigned int n;
+ z=zone_at(px,py);
+ rect(0,26,SW,SH-26,ground_colors[z]);
+ for(ty=(int)camy/16;ty<((int)camy+SH)/16+2;ty++)
+ for(tx=(int)camx/16;tx<((int)camx+SW)/16+2;tx++){
+ float wx=tx*16+8,wy=ty*16+8;
+ x=tx*16-(int)camx;y=ty*16-(int)camy;cx=tx/4;cy=ty/4;
+ z=zone_at(wx,wy);
+ if(rockcell(cx,cy)){
+ rect(x,y,16,16,0xff4b4856);rect(x+1,y+1,14,3,0xff777080);
+ if((tx+ty)%4==0)rect(x+3,y+6,6,3,0xff383846);
+ }else{
+ n=hash(tx,ty);rect(x,y,16,16,ground_colors[z]);
+ if((n&7u)==0)rect(x+2,y+7,5,2,accent_colors[z]);
+ if((n&15u)==1){rect(x+9,y+4,2,6,accent_colors[z]);rect(x+7,y+6,6,2,accent_colors[z]);}
+ if((n&31u)==2)rect(x+4,y+10,5,3,0xff77717c);
+ if((n&127u)==12)crystal(x+8,y+10,z==3?0xffa75bea:z==2?0xff72e9ff:0xffc55bea);
+ if(z==5&&(n&31u)==8)rect(x,y+8,16,2,0xffd4c68a);
+ if(z==1&&(n&63u)==5){rect(x+2,y+4,12,8,0xff5c6772);rect(x+6,y+1,4,3,0xff9bb7c8);}
+ if(z==4&&(n&63u)==6){rect(x+7,y+3,3,11,0xff614a34);rect(x+2,y,13,6,0xff4c7654);}
+ }
+ }
+}
 static void gem(float x,float y,int value){int i;for(i=0;i<GEMS;i++)if(!gems[i].on){gems[i]=(Gem){x,y,1,value};return;}}
 static void effect(float x1,float y1,float x2,float y2,int kind){int k;for(k=0;k<24;k++)if(effects[k].life<=0){effects[k]=(Effect){x1,y1,x2,y2,kind==0?8:13,kind};return;}}
 static void drop_chest(float x,float y,int boss){int k;
@@ -279,13 +328,13 @@ static void initworld(void){int i,j,k;
  if(!blocked(x,y)){pois[i]=(Poi){x,y,i%3,0};break;}
  }}
 }
-static void reset(void){memset(chests,0,sizeof(chests));near_chest=open_chest=-1;relic_damage=relic_lightning=relic_turret=relic_aura=0;dash_frames=dash_cooldown=0;dash_x=dash_y=0;boss_spawned[0]=boss_spawned[1]=boss_spawned[2]=0;
+static void reset(void){palace_open=0;zone_now=-1;zone_notice=0;memset(chests,0,sizeof(chests));near_chest=open_chest=-1;relic_damage=relic_lightning=relic_turret=relic_aura=0;dash_frames=dash_cooldown=0;dash_x=dash_y=0;boss_spawned[0]=boss_spawned[1]=boss_spawned[2]=0;
  coconut_enabled=(rnd()%100)<40;wave_time=sky_time=sky_count=0;memset(enemies,0,sizeof(enemies));memset(effects,0,sizeof(effects));memset(shots,0,sizeof(shots));memset(gems,0,sizeof(gems));memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));px=py=2048;camx=px-240;camy=py-145;hp=120;maxhp=120;xp=0;need=10;spawn=fire=hurt=0;level=1;kills=seconds=frames=0;damage=rate=1;speed=dead=upgrade=choice=0;magnet=35;aura=regen=companions=0;weapon[0]=1;weapon[1]=weapon[2]=weapon[3]=0;nearpoi=nearcamp=-1;scene=1;initworld();}
 static void update(SceCtrlData *p){int i,j;const float dt=1.0f/30.0f;unsigned int pressed=p->Buttons&~oldbuttons;float ax=0,ay=0,l;oldbuttons=p->Buttons;if(scene==0){if(pressed&PSP_CTRL_START)reset();return;}if(scene==3){if(pressed&PSP_CTRL_START)reset();return;}
 if(scene==5){if(pressed&PSP_CTRL_CROSS){award_chest(reward_id);chests[open_chest].on=0;scene=1;
  if(xp>=need){xp-=need;level++;need*=1.25f;options();}}return;}
 if(scene==4){if(pressed&(PSP_CTRL_TRIANGLE|PSP_CTRL_CIRCLE))scene=1;return;}
-if(scene==1&&!upgrade&&(pressed&PSP_CTRL_TRIANGLE)){scene=4;return;}if(scene==2){if(pressed&PSP_CTRL_CIRCLE)scene=1;else if(pressed&PSP_CTRL_CROSS){if(!recruited[encounter]){recruited[encounter]=1;companions++;}if(encounter==0)hp+=15;if(encounter==1)damage++;if(encounter==2)hp+=35;if(encounter==3&&aura<5)aura++;if(encounter==4)rate++;if(encounter==5&&weapon[1]<3)weapon[1]++;hp=CLAMP(hp,0,maxhp);camp_done[encounter]=1;scene=1;}return;}
+if(scene==1&&!upgrade&&(pressed&PSP_CTRL_TRIANGLE)){scene=4;return;}if(scene==2){if(pressed&PSP_CTRL_CIRCLE)scene=1;else if(pressed&PSP_CTRL_CROSS){if(!recruited[encounter]){recruited[encounter]=1;companions++;}if(encounter==0)hp+=15;if(encounter==1)damage++;if(encounter==2)hp+=35;if(encounter==3&&aura<5)aura++;if(encounter==4)rate++;if(encounter==5&&weapon[1]<3)weapon[1]++;hp=CLAMP(hp,0,maxhp);camp_done[encounter]=1;palace_open=(recruited_count()==BOYOS);zone_notice=90;scene=1;}return;}
 if(upgrade){if(pressed&PSP_CTRL_UP)choice=(choice+OPTIONS-1)%OPTIONS;if(pressed&PSP_CTRL_DOWN)choice=(choice+1)%OPTIONS;if(pressed&PSP_CTRL_CROSS){apply(opts[choice]);upgrade=0;if(xp>=need){xp-=need;level++;need*=1.25f;options();}}return;}
 if(dash_cooldown>0)dash_cooldown--;
 if(pressed&PSP_CTRL_CIRCLE && dash_cooldown==0){
@@ -305,6 +354,8 @@ if(p->Lx<105)ax=-1;else if(p->Lx>150)ax=1;if(p->Ly<105)ay=-1;else if(p->Ly>150)a
  if(!blocked(px-7,ny-7)&&!blocked(px+7,ny+7))py=ny;
  if(dash_frames>0)dash_frames--;
 }
+{int z=zone_at(px,py);if(z!=zone_now){zone_now=z;zone_notice=75;}}
+if(zone_notice>0)zone_notice--;
 near_chest=-1;
 for(i=0;i<CHESTS;i++)if(chests[i].on){float dx=px-chests[i].x,dy=py-chests[i].y;
  if(dx*dx+dy*dy<38*38){near_chest=i;
@@ -345,7 +396,7 @@ for(i=0;i<EN;i++)if(enemies[i].on){float dx=px-enemies[i].x,dy=py-enemies[i].y,d
 for(i=0;i<SHOTS;i++)if(shots[i].on){shots[i].x+=shots[i].vx*dt;shots[i].y+=shots[i].vy*dt;{float dx=shots[i].x-px,dy=shots[i].y-py;if(dx*dx+dy*dy>330*330||blocked(shots[i].x,shots[i].y)){shots[i].on=0;continue;}}for(j=0;j<EN;j++)if(enemies[j].on){float dx=shots[i].x-enemies[j].x,dy=shots[i].y-enemies[j].y;if(dx*dx+dy*dy<(enemies[j].type>=4?625:enemies[j].type==3?225:100)){hit(j,damage+relic_damage);shots[i].on=0;break;}}}
 for(i=0;i<GEMS;i++)if(gems[i].on){float dx=px-gems[i].x,dy=py-gems[i].y,d=sqrtf(dx*dx+dy*dy);if(d>900){gems[i].on=0;continue;}if(d<14){gems[i].on=0;xp+=gems[i].value;if(xp>=need){xp-=need;level++;need*=1.25f;options();}}else if(d<magnet&&d>0.1f){float speedgem=240+speed*15;if(speedgem<112+speed*10+80)speedgem=112+speed*10+80;gems[i].x+=dx/d*speedgem*dt;gems[i].y+=dy/d*speedgem*dt;}}
 }
-static void draw(void){int i;char buf[80];camx=CLAMP(px-240,0,WORLD-SW);camy=CLAMP(py-145,0,WORLD-SH);sceGuStart(GU_DIRECT,list);sceGuClearColor(0xff10131c);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);terrain();
+static void draw(void){int i;char buf[80];camx=CLAMP(px-240,0,WORLD-SW);camy=CLAMP(py-145,0,WORLD-SH);sceGuStart(GU_DIRECT,list);sceGuClearColor(0xff10131c);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);terrain();palace_gate();palace_gate();
 for(i=0;i<POIS;i++)if(!pois[i].used){float x=pois[i].x-camx,y=pois[i].y-camy;if(x>-30&&x<SW+30&&y>20&&y<SH+30)drawpoi(x,y,pois[i].type);}
 for(i=0;i<CHESTS;i++)if(chests[i].on){float x=chests[i].x-camx,y=chests[i].y-camy;
  if(x>-20&&x<SW+20&&y>20&&y<SH+20){
@@ -410,7 +461,12 @@ if(sky_time>0){int k,j;
  }}
 rect(0,0,SW,26,0xff211b2c);text(8,3,"HP",1,0xffe7f3ff);rect(24,4,96,7,0xff402a35);rect(24,4,96*(hp/maxhp),7,0xff50dc89);text(130,3,"XP",1,0xffe7f3ff);rect(146,4,96,7,0xff26384d);rect(146,4,96*(xp/need),7,0xff55cfff);snprintf(buf,sizeof(buf),"LV %d",level);text(253,3,buf,1,0xffe7f3ff);snprintf(buf,sizeof(buf),"KILLS %d",kills);text(310,3,buf,1,0xffe7f3ff);snprintf(buf,sizeof(buf),"%02d:%02d",seconds/60,seconds%60);text(430,3,buf,1,0xffffd78a);snprintf(buf,sizeof(buf),"%d/%d",(int)hp,(int)maxhp);text(24,15,buf,1,0xffd4e6f3);
 if(scene==1&&!upgrade){if(near_chest>=0)text(132,242,"SQUARE OPEN BOSS CHEST",1,0xffffdc9d);else if(nearcamp>=0){snprintf(buf,sizeof(buf),"SQUARE TALK TO %s",names[nearcamp]);text(120,242,buf,1,0xffffe1a0);}else if(nearpoi>=0)text(120,242,"SQUARE ACTIVATE SHRINE",1,0xffa8f3ff);}
+if(scene==1&&zone_notice>0){text(12,35,zone_names[zone_now<0?0:zone_now],1,0xffffdc9d);}
+if(scene==1&&fabsf(px-2048)<80&&fabsf(py-2048)<80){
+ text(130,224,palace_open?"CRYSTAL PALACE UNSEALED":"RECRUIT ALL SIX BOYOS",1,0xffd4b8ff);
+}
 if(scene==1&&dash_cooldown==0)text(370,258,"O DASH READY",1,0xffb4f6ff);
+if(scene==1){snprintf(buf,sizeof(buf),"BOYOS %d/6",recruited_count());text(8,258,buf,1,0xffa8f3ff);}
 /* Boss indicator: health bar and timed encounter warning. */
 for(i=0;i<EN;i++)if(enemies[i].on&&enemies[i].type>=4){
  float cap=enemies[i].type==4?90.0f:enemies[i].type==5?170.0f:230.0f;
@@ -442,11 +498,11 @@ if(scene==4){
  snprintf(buf,sizeof(buf),"LV %d",weapon[3]);text(320,146,buf,1,0xffa8d8f4);
  if(weapon[3]>=3)text(89,158,"TWIN TARGET MODE",1,0xffffdc9d);
  snprintf(buf,sizeof(buf),"AURA LV %d",aura);text(89,183,buf,1,0xffffffff);
- text(90,217,"TRIANGLE OR CIRCLE CLOSE",1,0xffe7c8fa);
+ snprintf(buf,sizeof(buf),"BOYOS %d/6",recruited_count());text(250,183,buf,1,0xffffd78a);
+text(90,217,"TRIANGLE OR CIRCLE CLOSE",1,0xffe7c8fa);
 }
 if(scene==3){rect(80,85,320,112,0xff28243a);text(144,100,"NIGHT HAS FALLEN",2,0xffee819b);snprintf(buf,sizeof(buf),"TIME %02d:%02d KILLS %d",seconds/60,seconds%60,kills);text(130,136,buf,1,0xffffffff);text(145,168,"PRESS START TO RESTART",1,0xffe5c15a);}
 sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuSwapBuffers();}
 static int exit_cb(int a,int b,void*c){(void)a;(void)b;(void)c;sceKernelExitGame();return 0;}
 static int cb_thread(SceSize a,void*b){(void)a;(void)b;int cb=sceKernelCreateCallback("Exit Callback",exit_cb,0);sceKernelRegisterExitCallback(cb);sceKernelSleepThreadCB();return 0;}
 int main(void){int th=sceKernelCreateThread("Callback Thread",cb_thread,0x11,0xFA0,0,0);if(th>=0)sceKernelStartThread(th,0,0);sceCtrlSetSamplingCycle(0);sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);sceGuInit();make_marc_atlas();sceGuStart(GU_DIRECT,list);sceGuDrawBuffer(GU_PSM_8888,(void*)0,BW);sceGuDispBuffer(SW,SH,(void*)0x88000,BW);sceGuDepthBuffer((void*)0x110000,BW);sceGuOffset(2048-SW/2,2048-SH/2);sceGuViewport(2048,2048,SW,SH);sceGuDepthRange(65535,0);sceGuScissor(0,0,SW,SH);sceGuEnable(GU_SCISSOR_TEST);sceGuDisable(GU_DEPTH_TEST);sceGuFinish();sceGuSync(0,0);sceDisplayWaitVblankStart();sceGuDisplay(GU_TRUE);reset();scene=0;for(;;){SceCtrlData p;sceCtrlReadBufferPositive(&p,1);update(&p);draw();frames++;}return 0;}
- 
