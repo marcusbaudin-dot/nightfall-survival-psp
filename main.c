@@ -52,6 +52,7 @@ static float sky_x[EN],sky_y[EN],wave_x,wave_y;
 static int recruited[BOYOS],camp_done[BOYOS],encounter=0,nearpoi=-1,nearcamp=-1;
 static float campx[BOYOS],campy[BOYOS];
 static int palace_open=0, zone_now=-1, zone_notice=0;
+static int map_id=0; /* 0 forest, 1 fortress */
 static int challenge=-1, challenge_start_seconds=0, challenge_start_kills=0;
 static int challenge_start_xp=0, challenge_start_shots=0, total_xp_collected=0,total_shots=0;
 static int challenge_complete_notice=0;
@@ -64,6 +65,7 @@ static const unsigned int ground_colors[BOYOS]={0xff313a32,0xff383332,0xff3c3930
 static const unsigned int accent_colors[BOYOS]={0xff8f7954,0xff6f8796,0xff5fc3e5,0xff9a61bc,0xff648a63,0xffb6a75b};
 static int recruited_count(void){int i,n=0;for(i=0;i<BOYOS;i++)n+=recruited[i]!=0;return n;}
 static int zone_at(float x,float y){int i,z=0;float best=1e30f;
+ if(map_id==1)return 0;
  for(i=0;i<BOYOS;i++){float dx=x-campx[i],dy=y-campy[i],d=dx*dx+dy*dy;
  if(d<best){best=d;z=i;}}
  return z;
@@ -100,7 +102,7 @@ static const unsigned char font[][7]={
 static void text(int x,int y,const char *s,int scale,unsigned int c){int origin=x;while(*s){int k,row,col;char ch=*s++;if(ch=='\n'){x=origin;y+=8*scale;continue;}if(ch>='a'&&ch<='z')ch-=32;for(k=0;letters[k]&&letters[k]!=ch;k++);if(letters[k])for(row=0;row<7;row++)for(col=0;col<5;col++)if(font[k][row]&(1<<(4-col)))rect(x+col*scale,y+row*scale,scale,scale,c);x+=6*scale;}}
 static unsigned int hash(int x,int y){unsigned int n=(unsigned int)x*374761393u+(unsigned int)y*668265263u+0x12345u;n=(n^(n>>13))*1274126177u;return n^(n>>16);}
 /* Mountains are 64x64 world cells. Safe central clearing, otherwise deterministic ridges. */
-static int rockcell(int cx,int cy){unsigned int n;if(cx<0||cy<0||cx>=64||cy>=64)return 1;if(cx>=29&&cx<=35&&cy>=29&&cy<=35)return 0;n=hash(cx/2,cy/2);return (n%13==0 || (n%19==1 && (cx+cy)%3!=0));}
+static int rockcell(int cx,int cy){unsigned int n;if(cx<0||cy<0||cx>=64||cy>=64)return 1;if(cx>=29&&cx<=35&&cy>=29&&cy<=35)return 0;n=hash(cx/2+map_id*113,cy/2+map_id*59);return (n%13==0 || (n%19==1 && (cx+cy)%3!=0));}
 static int blocked(float x,float y){int cx=(int)x/64,cy=(int)y/64;if(x<16||y<16||x>WORLD-16||y>WORLD-16)return 1;return rockcell(cx,cy);}
 /* Low-cost 64x64 navigation field. Rebuilt every 15 frames for bosses.
    No teleporting: bosses follow open terrain cells around mountains. */
@@ -215,12 +217,12 @@ static void boyo(float x,float y,int who){if(who>=2&&who<BOYOS){
  const unsigned int *a=who==2?nf_chuck:who==3?nf_cam:who==4?nf_jeremy:nf_cody;
  int col=(frames/14)%3;
  /* Companions use front-facing idle/walk art until individual facing is tracked. */
- art_sprite(a,128,256,col*32,0,32,48,x-13,y-26,26,39);
+ art_sprite(a,128,256,col*32,0,32,48,x-16,y-30,32,48);
  return;
 }if(who==0||who==1){
  const unsigned int *a=who==0?nf_jory:nf_jesse;
  int col=(frames/14)&1;
- art_sprite(a,64,128,col*32,0,32,48,x-13,y-26,26,39);
+ art_sprite(a,64,128,col*32,0,32,48,x-16,y-30,32,48);
  return;
 }unsigned int shirt[6]={0xffddd9bf,0xff886044,0xff597b64,0xff753c93,0xff668856,0xffe1ba57};rect(x-6,y+5,5,6,0xff40343a);rect(x+1,y+5,5,6,0xff40343a);rect(x-7,y-6,14,12,shirt[who]);rect(x-6,y-14,12,9,0xffc99b79);rect(x-7,y-16,14,4,who==2?0xffb6a47a:0xff3b2927);if(who==0)rect(x-6,y-11,12,3,0xff161820);if(who==1){rect(x-5,y-11,4,2,0xff181a25);rect(x+1,y-11,4,2,0xff181a25);}if(who==2)rect(x+8,y-11,2,16,0xff91dbef);if(who==5)disk(x+10,y-3,3,0xffffffff);}
 static void camp(float x,float y,int who){rect(x-29,y-24,58,48,0xff29263e);rect(x-27,y-22,54,44,0xff45405a);rect(x-23,y-18,46,6,0xff73654b);rect(x-22,y+14,44,5,0xff71604b);crystal(x-19,y+8,accent_colors[who]);boyo(x+6,y+2,who);
@@ -232,6 +234,7 @@ static void camp(float x,float y,int who){rect(x-29,y-24,58,48,0xff29263e);rect(
  if(who==5){rect(x-24,y-24,2,32,0xffe7e7e7);rect(x-22,y-24,13,8,0xff82b7dc);}
 }
 static void palace_gate(void){float x=2048-camx,y=2048-camy;
+ if(map_id!=0)return;
  if(x<-90||x>SW+90||y<-90||y>SH+90)return;
  rect(x-40,y-36,80,68,0xff342d47);
  rect(x-34,y-31,68,61,0xff4f3d68);
@@ -364,6 +367,7 @@ static void initworld(void){int i,j,k;
  }
  if(!ok){campx[i]=400+i*550;campy[i]=400+i*450;}
  }
+ campx[0]=2048;campy[0]=1900;
  for(i=0;i<POIS;i++){pois[i].used=1;for(j=0;j<200;j++){
  float x=180+(rnd()%3730),y=180+(rnd()%3730);
  if(i==0){x=2160;y=2130;}
@@ -394,7 +398,7 @@ static void recruit_boyo(int who){
  zone_notice=90;challenge_complete_notice=120;
  challenge=-1;
 }
-static void reset(void){challenge=-1;challenge_complete_notice=0;total_xp_collected=total_shots=0;palace_open=0;zone_now=-1;zone_notice=0;memset(chests,0,sizeof(chests));near_chest=open_chest=-1;relic_damage=relic_lightning=relic_turret=relic_aura=0;dash_frames=dash_cooldown=0;dash_x=dash_y=0;boss_spawned[0]=boss_spawned[1]=boss_spawned[2]=0;
+static void reset(void){map_id=0;challenge=-1;challenge_complete_notice=0;total_xp_collected=total_shots=0;palace_open=0;zone_now=-1;zone_notice=0;memset(chests,0,sizeof(chests));near_chest=open_chest=-1;relic_damage=relic_lightning=relic_turret=relic_aura=0;dash_frames=dash_cooldown=0;dash_x=dash_y=0;boss_spawned[0]=boss_spawned[1]=boss_spawned[2]=0;
  coconut_enabled=(rnd()%100)<40;wave_time=sky_time=sky_count=0;memset(enemies,0,sizeof(enemies));memset(effects,0,sizeof(effects));memset(shots,0,sizeof(shots));memset(gems,0,sizeof(gems));memset(recruited,0,sizeof(recruited));memset(camp_done,0,sizeof(camp_done));px=py=2048;camx=px-240;camy=py-145;hp=120;maxhp=120;xp=0;need=10;spawn=fire=hurt=0;level=1;kills=seconds=frames=0;damage=rate=1;speed=dead=upgrade=choice=0;magnet=35;aura=regen=companions=0;weapon[0]=1;weapon[1]=weapon[2]=weapon[3]=0;nearpoi=nearcamp=-1;scene=1;initworld();}
 static void update(SceCtrlData *p){int i,j;const float dt=1.0f/30.0f;unsigned int pressed=p->Buttons&~oldbuttons;float ax=0,ay=0,l;oldbuttons=p->Buttons;if(scene==0){if(pressed&PSP_CTRL_START)reset();return;}if(scene==3){if(pressed&PSP_CTRL_START)reset();return;}
 if(scene==5){if(pressed&PSP_CTRL_CROSS){award_chest(reward_id);chests[open_chest].on=0;scene=1;
@@ -430,7 +434,14 @@ if(p->Lx<105)ax=-1;else if(p->Lx>150)ax=1;if(p->Ly<105)ay=-1;else if(p->Ly>150)a
  if(!blocked(px-7,ny-7)&&!blocked(px+7,ny+7))py=ny;
  if(dash_frames>0)dash_frames--;
 }
-if(palace_open&&fabsf(px-2048)<52&&fabsf(py-2048)<48&&(pressed&PSP_CTRL_SQUARE)){
+if(fabsf(px-2160)<33&&fabsf(py-2048)<38&&(pressed&PSP_CTRL_SQUARE)){
+ map_id=1-map_id;px=2048;py=2048;dash_frames=0;
+ memset(enemies,0,sizeof(enemies));memset(shots,0,sizeof(shots));
+ memset(gems,0,sizeof(gems));memset(effects,0,sizeof(effects));
+ memset(chests,0,sizeof(chests));near_chest=open_chest=-1;
+ zone_notice=100;zone_now=-1;return;
+}
+if(map_id==0&&palace_open&&fabsf(px-2048)<52&&fabsf(py-2048)<48&&(pressed&PSP_CTRL_SQUARE)){
  scene=6;return;
 }
 {int z=zone_at(px,py);if(z!=zone_now){zone_now=z;zone_notice=75;}}
@@ -440,7 +451,7 @@ for(i=0;i<CHESTS;i++)if(chests[i].on){float dx=px-chests[i].x,dy=py-chests[i].y;
  if(dx*dx+dy*dy<38*38){near_chest=i;
  if(pressed&PSP_CTRL_SQUARE){open_chest=i;reward_id=(int)(rnd()%REWARDS);scene=5;return;}
  break;}}
-nearcamp=nearpoi=-1;for(i=0;i<BOYOS;i++)if(!camp_done[i]&&challenge<0){float dx=px-campx[i],dy=py-campy[i];if(dx*dx+dy*dy<38*38){nearcamp=i;if(pressed&PSP_CTRL_SQUARE){encounter=i;scene=2;return;}break;}}
+nearcamp=nearpoi=-1;for(i=0;i<BOYOS;i++)if(!camp_done[i]&&challenge<0&&((map_id==1)==(i==0))){float dx=px-campx[i],dy=py-campy[i];if(dx*dx+dy*dy<38*38){nearcamp=i;if(pressed&PSP_CTRL_SQUARE){encounter=i;scene=2;return;}break;}}
 if(nearcamp<0&&near_chest<0)for(i=0;i<POIS;i++)if(!pois[i].used){float dx=px-pois[i].x,dy=py-pois[i].y;if(dx*dx+dy*dy<38*38){nearpoi=i;if(pressed&PSP_CTRL_SQUARE){pois[i].used=1;if(pois[i].type==0)hp+=45;if(pois[i].type==1)damage++;if(pois[i].type==2){maxhp+=15;hp+=15;}hp=CLAMP(hp,0,maxhp);nearpoi=-1;}break;}}
 if(frames%15==0)update_navigation();
 if(frames%30==0)seconds++;
@@ -481,6 +492,12 @@ if(challenge_complete_notice>0)challenge_complete_notice--;
 
 }
 static void draw(void){int i;char buf[80];camx=CLAMP(px-240,0,WORLD-SW);camy=CLAMP(py-145,0,WORLD-SH);sceGuStart(GU_DIRECT,list);sceGuClearColor(0xff10131c);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);terrain();terrain_art();palace_gate();
+{float x=2160-camx,y=2048-camy;
+ if(x>-35&&x<SW+35&&y>20&&y<SH+30){
+ rect(x-22,y-21,44,42,0xff181d2c);rect(x-18,y-18,36,34,0xff56627b);
+ rect(x-12,y-14,24,28,map_id?0xff4b8259:0xff7760b0);
+ text((int)x-16,(int)y-28,map_id?"FOREST":"FORT",1,0xffffffff);
+ }}
 for(i=0;i<POIS;i++)if(!pois[i].used){float x=pois[i].x-camx,y=pois[i].y-camy;if(x>-30&&x<SW+30&&y>20&&y<SH+30)drawpoi(x,y,pois[i].type);}
 for(i=0;i<CHESTS;i++)if(chests[i].on){float x=chests[i].x-camx,y=chests[i].y-camy;
  if(x>-20&&x<SW+20&&y>20&&y<SH+20){
@@ -521,7 +538,7 @@ for(j=0;j<8;j++){float t=(j+0.5f)/8.0f;float zig=(j%2?3:-3);float xx=x+dx*t+(f->
 rect(ex-4,ey-4,8,8,0xffffffff);
 }}
 if(weapon[3]>0){float x=px-camx+18,y=py-camy+14;rect(x-7,y-4,14,9,0xff586075);rect(x-3,y-8,6,5,0xff72e9ff);rect(x-9,y+4,4,3,0xff242b3b);rect(x+5,y+4,4,3,0xff242b3b);}
-for(i=0;i<BOYOS;i++)if(!camp_done[i]){float x=campx[i]-camx,y=campy[i]-camy;if(x>-50&&x<SW+50&&y>-50&&y<SH+50)camp(x,y,i);}
+for(i=0;i<BOYOS;i++)if(!camp_done[i]&&((map_id==1)==(i==0))){float x=campx[i]-camx,y=campy[i]-camy;if(x>-50&&x<SW+50&&y>-50&&y<SH+50)camp(x,y,i);}
 if(dash_frames>0){rect(px-camx-11-dash_x*9,py-camy-10-dash_y*9,20,18,0xff4a556c);}
 if(hurt<=0||frames%6<3)hero(px-camx,py-camy);
 for(i=0;i<BOYOS;i++)if(recruited[i])boyo(px-camx-32+i*12,py-camy+22,i);
@@ -545,17 +562,17 @@ if(sky_time>0){int k,j;
  }}
 rect(0,0,SW,26,0xff211b2c);text(8,3,"HP",1,0xffe7f3ff);rect(24,4,96,7,0xff402a35);rect(24,4,96*(hp/maxhp),7,0xff50dc89);text(130,3,"XP",1,0xffe7f3ff);rect(146,4,96,7,0xff26384d);rect(146,4,96*(xp/need),7,0xff55cfff);snprintf(buf,sizeof(buf),"LV %d",level);text(253,3,buf,1,0xffe7f3ff);snprintf(buf,sizeof(buf),"KILLS %d",kills);text(310,3,buf,1,0xffe7f3ff);snprintf(buf,sizeof(buf),"%02d:%02d",seconds/60,seconds%60);text(430,3,buf,1,0xffffd78a);snprintf(buf,sizeof(buf),"%d/%d",(int)hp,(int)maxhp);text(24,15,buf,1,0xffd4e6f3);
 if(scene==1&&!upgrade){if(near_chest>=0)text(132,242,"SQUARE OPEN BOSS CHEST",1,0xffffdc9d);else if(nearcamp>=0){snprintf(buf,sizeof(buf),"SQUARE TALK TO %s",names[nearcamp]);text(80,242,buf,1,0xffffe1a0);}else if(nearpoi>=0)text(120,242,"SQUARE ACTIVATE SHRINE",1,0xffa8f3ff);}
-if(scene==1&&zone_notice>0){text(12,35,zone_names[zone_now<0?0:zone_now],1,0xffffdc9d);}
-if(scene==1&&fabsf(px-2048)<80&&fabsf(py-2048)<80){
+if(scene==1&&zone_notice>0){text(12,35,map_id?"THE FORTRESS":"THE FOREST",1,0xffffdc9d);}
+if(scene==1&&map_id==0&&fabsf(px-2048)<80&&fabsf(py-2048)<80){
  text(130,224,palace_open?"SQUARE ENTER CRYSTAL PALACE":"RECRUIT ALL SIX BOYOS",1,0xffd4b8ff);
 }
+if(scene==1&&fabsf(px-2160)<45&&fabsf(py-2048)<45)text(100,225,"SQUARE CHANGE ZONE",1,0xffc8f4ff);
 if(scene==1&&dash_cooldown==0)text(370,258,"O DASH READY",1,0xffb4f6ff);
 if(scene==1){snprintf(buf,sizeof(buf),"BOYOS %d/6",recruited_count());text(8,258,buf,1,0xffa8f3ff);}
 if(scene==1&&challenge>=0){
- rect(116,53,248,39,0xff28213d);
- text(125,59,challenge_titles[challenge],1,0xffffdc9d);
+ text(8,36,challenge_titles[challenge],1,0xffffdc9d);
  snprintf(buf,sizeof(buf),"%d/%d",challenge_progress(),challenge_targets[challenge]);
- text(125,74,buf,1,0xffa8f3ff);
+ text(8,47,buf,1,0xffa8f3ff);
 }
 if(scene==1&&challenge_complete_notice>0)text(105,102,"BOYO RECRUITED",2,0xffffdc9d);
 /* Boss indicator: health bar and timed encounter warning. */
