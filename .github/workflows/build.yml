@@ -37,6 +37,9 @@ jobs:
       - name: Apply automatic pickups v0.7.0
         run: python3 apply_v070.py
 
+      - name: Apply boss lockdown v0.7.1
+        run: python3 apply_v071.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
