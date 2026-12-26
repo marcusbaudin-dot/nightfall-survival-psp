@@ -25,6 +25,9 @@ jobs:
       - name: Apply seven regions update v0.6.6
         run: python3 apply_v066.py
 
+      - name: Apply regional environments v0.6.7
+        run: python3 apply_v067.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
