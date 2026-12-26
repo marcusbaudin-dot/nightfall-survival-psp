@@ -15,10 +15,10 @@ jobs:
       - name: Install Python graphics dependency
         run: python3 -m pip install --user Pillow
 
-      - name: Apply and verify visual update  run: |
+      - name: Apply and verify visual update  
+      run: |
     python3 build_visual_update.py
- 
-
+    
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
