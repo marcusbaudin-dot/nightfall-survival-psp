@@ -16,6 +16,9 @@ jobs:
       - name: Apply Boyo combat update
         run: python3 apply_v063.py
 
+      - name: Apply performance update
+        run: python3 apply_v064.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
