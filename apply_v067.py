@@ -42,7 +42,7 @@ static const unsigned int region_trim[MAPS]={0xff6c8862,0xff9aa7b6,0xffc18c56,0x
  patch('if(enemies[i].type>=4){d=sqrtf(d2);boss_step(i,dt);', 'if(enemies[i].type>=4&&enemies[i].type<=12){d=sqrtf(d2);boss_step(i,dt);', 'boss-only navigation')
  patch('if(enemies[i].on&&enemies[i].type>=4){boss_active=1;break;}', 'if(enemies[i].on&&enemies[i].type>=4&&enemies[i].type<=12){boss_active=1;break;}', 'boss-only nav scan')
  patch('if(enemies[i].on&&enemies[i].type>=4){\n float cap=', 'if(enemies[i].on&&enemies[i].type>=4&&enemies[i].type<=12){\n float cap=', 'boss-only health bar')
- patch('enemies[i].type>=4?625:', '(enemies[i].type>=4&&enemies[i].type<=12)?625:', 'projectile boss radius')
+ patch('enemies[j].type>=4?625:', '(enemies[j].type>=4&&enemies[j].type<=12)?625:', 'projectile boss radius')
  # Enemy speed and durability variants; leave standard enemy rules unchanged.
  patch('enemies[i]=(Enemy){x,y,(2.0f+seconds/120.0f)*(type==3?5.0f:type==2?2.2f:1.0f),1,type};',
        'enemies[i]=(Enemy){x,y,(2.0f+seconds/120.0f)*(type>=13?2.0f:type==3?5.0f:type==2?2.2f:1.0f),1,type};','enemy HP')
