@@ -31,6 +31,9 @@ jobs:
       - name: Apply safe bases and enemy variety v0.6.8
         run: python3 apply_v068.py
 
+      - name: Apply entrances and terrain v0.6.9
+        run: python3 apply_v069.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
