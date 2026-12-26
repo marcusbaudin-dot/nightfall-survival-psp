@@ -34,6 +34,9 @@ jobs:
       - name: Apply entrances and terrain v0.6.9
         run: python3 apply_v069.py
 
+      - name: Apply automatic pickups v0.7.0
+        run: python3 apply_v070.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
