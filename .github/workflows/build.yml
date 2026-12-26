@@ -28,6 +28,9 @@ jobs:
       - name: Apply regional environments v0.6.7
         run: python3 apply_v067.py
 
+      - name: Apply safe bases and enemy variety v0.6.8
+        run: python3 apply_v068.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
