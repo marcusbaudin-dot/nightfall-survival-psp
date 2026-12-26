@@ -13,13 +13,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v5
 
-      - name: Apply and verify visual update
-        run: |
-          python3 build_visual_update.py
-          
       - name: Apply Boyo combat update
         run: python3 apply_v063.py
-        
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
