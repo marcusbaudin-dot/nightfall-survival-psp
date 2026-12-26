@@ -73,10 +73,10 @@ static void award_chest(int id){int i;''','chest reward mapping')
  patch('py>campy[map_id-1]+17&&py<campy[map_id-1]+34',
        'py>campy[map_id-1]+25&&py<campy[map_id-1]+38','base threshold')
  # Solid walls with an accessible central doorway; collision matches the art.
- patch('if(dx>-36&&dx<36&&dy>-40&&dy<17)return 1;',
-       'if(dx>-36&&dx<36&&dy>-40&&dy<34&&!(dx>-10&&dx<10&&dy>=8))return 1;','forest building walls')
- patch('if(dx>-36&&dx<36&&dy>-40&&dy<17)return 1;',
-       'if(dx>-36&&dx<36&&dy>-40&&dy<34&&!(dx>-10&&dx<10&&dy>=8))return 1;','return building walls')
+ old='if(dx>-36&&dx<36&&dy>-40&&dy<17)return 1;'
+ new='if(dx>-36&&dx<36&&dy>-40&&dy<34&&!(dx>-10&&dx<10&&dy>=8))return 1;'
+ if s.count(old)!=2:raise ValueError(f'forest and return building walls: expected 2 matches, found {s.count(old)}')
+ s=s.replace(old,new)
  patch('if(dx>-42&&dx<42&&dy>-45&&dy<17)return 1;',
        'if(dx>-42&&dx<42&&dy>-45&&dy<32&&!(dx>-8&&dx<8&&dy>=-3))return 1;','base building walls')
  p.write_text(s)
