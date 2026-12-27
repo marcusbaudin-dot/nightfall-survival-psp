@@ -58,6 +58,13 @@ jobs:
       - name: Apply v0.7.7 Fortress artwork
         run: python3 apply_v077.py
 
+      - name: Apply v0.7.8 Power Station artwork
+        run: python3 apply_v078.py
+
+      # Keep this one last: it compresses all the art above.
+      - name: Compress art to save PSP memory
+        run: python3 apply_v079.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
