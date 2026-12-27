@@ -46,6 +46,9 @@ jobs:
       - name: Apply directional sprites and Forest bosses
         run: python3 apply_v073.py
 
+      - name: Apply environment artwork and regional gateways
+        run: python3 apply_v074.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
