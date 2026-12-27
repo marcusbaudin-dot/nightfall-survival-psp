@@ -79,6 +79,9 @@ jobs:
       - name: Apply v0.85 Crystal Palace update
         run: python3 apply_v085.py
 
+      - name: Apply v0.86 sound
+        run: python3 apply_v086.py
+
       # Keep this one last: it compresses all the art above.
       - name: Compress art to save PSP memory
         run: python3 apply_v079.py
