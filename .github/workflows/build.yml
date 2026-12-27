@@ -85,6 +85,9 @@ jobs:
       - name: Apply v0.87 corners and cheat code
         run: python3 apply_v087.py
 
+      - name: Apply v0.88 quests and polish
+        run: python3 apply_v088.py
+
       # Keep this one last: it compresses all the art above.
       - name: Compress art to save PSP memory
         run: python3 apply_v079.py
