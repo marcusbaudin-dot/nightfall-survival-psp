@@ -43,6 +43,9 @@ jobs:
       - name: Integrate Forest and Fortress artwork
         run: python3 apply_v072.py
 
+      - name: Apply directional sprites and Forest bosses
+        run: python3 apply_v073.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
