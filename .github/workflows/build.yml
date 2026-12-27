@@ -88,6 +88,9 @@ jobs:
       - name: Apply v0.88 quests and polish
         run: python3 apply_v088.py
 
+      - name: Apply v0.90 jokes and roads
+        run: python3 apply_v090.py
+
       # Keep this one last: it compresses all the art above.
       - name: Compress art to save PSP memory
         run: python3 apply_v079.py
