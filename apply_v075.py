@@ -50,8 +50,8 @@ try:
     # Replace v074's stone gate overlays with destination-specific art.
     replace_once('nf_v074_structure(map_id?map_id+1:g+2,x,y,70,73);',
                  '''{int region=map_id?map_id-1:g;
-   art_sprite(nf_v075_gates,512,512,(region%2)*256,(region/2)*256,
-              256,256,x-37,y-51,74,77);
+   art_sprite(nf_v075_gates,512,256,(region%4)*128,(region/4)*128,
+              128,128,x-37,y-51,74,77);
   }''', 'gateway sprites')
 
     # Replace the original rock rectangles in terrain_art() with natural sprites.
