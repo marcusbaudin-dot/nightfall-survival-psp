@@ -1,4 +1,4 @@
-"""v0.84: title heights, Jory/Jesse sprite repair, boss attacks, boots retune, 100 HP, dash pickup.
+"""v0.84: title heights, Jory/Jesse sprite repair, boss attacks with a signature move each, boots retune, 100 HP, dash pickup.
 Edits only the build copy of main.c and headers."""
 import re,struct,zlib,base64
 from pathlib import Path
@@ -574,28 +574,61 @@ static float dash_ox=0,dash_oy=0;""")
 
 CODE=r"""
 /* v0.84 boss attacks. Every attack is shown before it can hurt, and a dash passes through it. */
-enum{BA_NONE,BA_CHARGE,BA_SLAM,BA_BOMB,BA_VOLLEY,BA_LEAP};
-#define HAZ 8
-#define BOLTS 20
-typedef struct{float x,y,r;int t,max;}Haz;
-typedef struct{float x,y,vx,vy;int life;}Bolt;
+enum{BA_NONE,BA_CHARGE,BA_SLAM,BA_BOMB,BA_VOLLEY,BA_LEAP,BA_SIG};
+#define HAZ 24
+#define BOLTS 24
+#define LANES 8
+typedef struct{float x,y,r;int t,max,kind;}Haz;
+typedef struct{float x,y,vx,vy;int life,kind;}Bolt;
+typedef struct{float x,y,ex,ey,w;int t,max,kind;}Lane;
+static Lane lanes[LANES];
+static int boss_a[EN],boss_b[EN];
+static const char *sig_names[9]={"ROOT SNARE","TIMBER!","COCONUT BOWLING","CANNON BARRAGE","SAW BLADES","LIGHTNING GRID","SOUL PULL","ROCKSLIDE","FORE!"};
 static int boss_act[EN],boss_t[EN],boss_cd[EN],boss_turn[EN];
 static float boss_tx[EN],boss_ty[EN],boss_sx[EN],boss_sy[EN];
 static Haz haz[HAZ];static Bolt bolts[BOLTS];
-static void boss_clear(void){memset(boss_act,0,sizeof(boss_act));memset(haz,0,sizeof(haz));memset(bolts,0,sizeof(bolts));}
+static void boss_clear(void){memset(boss_act,0,sizeof(boss_act));memset(haz,0,sizeof(haz));memset(lanes,0,sizeof(lanes));memset(bolts,0,sizeof(bolts));}
 static void boss_damage(void){
  if(hurt>0||dash_frames>0||dead)return;
  {int k;float lv=1;for(k=0;k<EN;k++)if(enemies[k].on&&enemies[k].type>=4&&enemies[k].type<=12){lv=boss_lv[k];break;}
   hp-=16+CLAMP((lv-1)*0.8f,0,20);}
  hurt=0.65f;if(hp<=0){hp=0;dead=1;scene=3;}
 }
-static void add_haz(float x,float y,float r,int t){int k;for(k=0;k<HAZ;k++)if(haz[k].t<=0){haz[k]=(Haz){x,y,r,t,t};return;}}
+static void add_hazk(float x,float y,float r,int t,int kind){int k;for(k=0;k<HAZ;k++)if(haz[k].t==0){haz[k]=(Haz){x,y,r,t,t,kind};return;}}
+static void add_haz(float x,float y,float r,int t){add_hazk(x,y,r,t,0);}
+static void add_lane(float x,float y,float ex,float ey,float w,int t,int kind){int k;for(k=0;k<LANES;k++)if(lanes[k].t==0){lanes[k]=(Lane){x,y,ex,ey,w,t,t,kind};return;}}
+static void add_bolt(float x,float y,float a,float v,int life,int kind){int k;for(k=0;k<BOLTS;k++)if(bolts[k].life<=0){bolts[k]=(Bolt){x,y,cosf(a)*v,sinf(a)*v,life,kind};return;}}
 static void boss_volley(float x,float y,int n){int k,j=0;float a=atan2f(py-y,px-x);
- for(k=0;k<BOLTS&&j<n;k++)if(bolts[k].life<=0){float b=a+(j-(n-1)*0.5f)*0.27f;bolts[k]=(Bolt){x,y,cosf(b)*150,sinf(b)*150,75};j++;}
+ for(k=0;k<BOLTS&&j<n;k++)if(bolts[k].life<=0){float b=a+(j-(n-1)*0.5f)*0.27f;bolts[k]=(Bolt){x,y,cosf(b)*150,sinf(b)*150,75,0};j++;}
 }
 static int boss_spot(float x,float y){return !blocked(x-10,y-10)&&!blocked(x+10,y+10)&&!blocked(x+10,y-10)&&!blocked(x-10,y+10)&&!in_doorway(x,y);}
+/* Signature move: one per boss, themed to where it lives. */
+static void sig_start(int i){Enemy *b=&enemies[i];int k,type=b->type;float a=atan2f(py-b->y,px-b->x);
+ if(type==4){int gap=(int)(rnd()%12);
+  for(k=0;k<12;k++)if((k-gap+12)%12>2)add_hazk(px+cosf(k*PI/6)*74,py+sinf(k*PI/6)*74,21,36,1);
+  add_hazk(px,py,46,54,1);}
+ if(type==5)for(k=-1;k<=1;k++)add_lane(b->x,b->y,b->x+cosf(a+k*0.5f)*240,b->y+sinf(a+k*0.5f)*240,15,32,0);
+ if(type==7)for(k=1;k<=8;k++)add_hazk(b->x+cosf(a)*k*34,b->y+sinf(a)*k*34,25,20+k*5,2);
+ if(type==9){for(k=-1;k<=1;k++)add_lane(px+k*84,py-170,px+k*84,py+170,16,30,1);
+  for(k=-1;k<=1;k+=2)add_lane(px-260,py+k*48,px+260,py+k*48,16,48,1);}
+ if(type==10)add_hazk(b->x,b->y,84,42,0);
+ if(type==11){add_hazk(px,py,24,26,3);
+  for(k=0;k<9;k++)add_hazk(px+cosf(k*0.7f+rf())*(40+rf()*75),py+sinf(k*0.7f+rf())*(30+rf()*60),24,28+k*3,3);}
+}
+static void sig_tick(int i,int t){Enemy *b=&enemies[i];int k,type=b->type;float a=atan2f(py-b->y,px-b->x);
+ if(type==6&&t==16)for(k=-1;k<=1;k++)add_bolt(b->x,b->y,a+k*0.55f,135,120,1);
+ if(type==8&&(t==14))for(k=-1;k<=1;k++)add_bolt(b->x,b->y,a+k*0.6f,190,70,2);
+ if(type==10&&t<=36&&dash_frames==0){float dx=b->x-px,dy=b->y-py,d=sqrtf(dx*dx+dy*dy);
+  if(d>30){float nx=px+dx/d*1.6f,ny=py+dy/d*1.6f;
+   if(!blocked(nx-7,py-7)&&!blocked(nx+7,py+7)&&!blocked(nx+7,py-7)&&!blocked(nx-7,py+7))px=nx;
+   if(!blocked(px-7,ny-7)&&!blocked(px+7,ny+7)&&!blocked(px+7,ny-7)&&!blocked(px-7,ny+7))py=ny;}}
+ if(type==12){if(t==4||t==22||t==40){float dx=px-b->x,dy=py-b->y,d=sqrtf(dx*dx+dy*dy);if(d<1)d=1;boss_tx[i]=dx/d;boss_ty[i]=dy/d;}
+  if(t==20||t==38||t==56)add_bolt(b->x,b->y,atan2f(boss_ty[i],boss_tx[i]),320,30,3);}
+}
+static int sig_length(int type){static const int n[9]={56,34,24,60,24,50,42,52,58};return n[type-4];}
 static void boss_start(int i,int act){Enemy *b=&enemies[i];float dx=px-b->x,dy=py-b->y,d=sqrtf(dx*dx+dy*dy);if(d<1)d=1;
  boss_act[i]=act;boss_t[i]=0;boss_sx[i]=b->x;boss_sy[i]=b->y;
+ if(act==BA_SIG)sig_start(i);
  if(act==BA_CHARGE){boss_tx[i]=dx/d;boss_ty[i]=dy/d;}
  if(act==BA_BOMB){float ax=facing==1?-1:facing==2?1:0,ay=facing==3?-1:facing==0?1:0;
   add_haz(px,py,34,30);add_haz(px+(walking?ax*80:-60),py+(walking?ay*80:30),34,39);
@@ -607,18 +640,17 @@ static void boss_start(int i,int act){Enemy *b=&enemies[i];float dx=px-b->x,dy=p
 }
 static float boss_lift(int i){if(enemies[i].type<4||enemies[i].type>12||boss_act[i]!=BA_LEAP)return 0;return sinf(boss_t[i]*PI/34.0f)*55;}
 static void boss_step(int i,float dt){
- static const unsigned char moves[9][2]={{BA_VOLLEY,BA_BOMB},{BA_SLAM,BA_CHARGE},{BA_BOMB,BA_CHARGE},{BA_SLAM,BA_BOMB},
-  {BA_VOLLEY,BA_CHARGE},{BA_BOMB,BA_SLAM},{BA_VOLLEY,BA_BOMB},{BA_CHARGE,BA_SLAM},{BA_BOMB,BA_VOLLEY}};
  Enemy *b=&enemies[i];float dx=px-b->x,dy=py-b->y,d=sqrtf(dx*dx+dy*dy);int t;
  if(boss_act[i]==BA_NONE){
   nav_move(b,(fabsf(dx)+fabsf(dy)>320?130.0f:85.0f)*dt);
   if(boss_cd[i]>0){boss_cd[i]--;return;}
   if(d>230)boss_start(i,BA_LEAP);
-  else boss_start(i,moves[b->type-4][boss_turn[i]++&1]);
+  else{int n=boss_turn[i]++%3;boss_start(i,n==0?boss_a[i]:n==1?BA_SIG:boss_b[i]);}
   return;
  }
  t=++boss_t[i];
- if(boss_act[i]==BA_CHARGE){
+ if(boss_act[i]==BA_SIG){sig_tick(i,t);if(t<sig_length(b->type))return;}
+ else if(boss_act[i]==BA_CHARGE){
   if(t>24){float nx=b->x+boss_tx[i]*11,ny=b->y+boss_ty[i]*11;
    if(!blocked(nx,ny)&&!in_doorway(nx,ny)){b->x=nx;b->y=ny;}else t=42;
    if((px-b->x)*(px-b->x)+(py-b->y)*(py-b->y)<30*30)boss_damage();}
@@ -640,18 +672,40 @@ static void boss_step(int i,float dt){
 }
 static void hazards_update(float dt){int k;
  if(!boss_alive()){boss_clear();return;}
+ for(k=0;k<LANES;k++){Lane *l=&lanes[k];
+  if(l->t>0&&--l->t==0){float vx=l->ex-l->x,vy=l->ey-l->y,len=vx*vx+vy*vy,wx=px-l->x,wy=py-l->y;
+   float u=len>0?CLAMP((wx*vx+wy*vy)/len,0,1):0,dx=wx-vx*u,dy=wy-vy*u;
+   if(dx*dx+dy*dy<(l->w+4)*(l->w+4))boss_damage();l->t=-8;}
+  else if(l->t<0)l->t++;}
  for(k=0;k<HAZ;k++)if(haz[k].t>0&&--haz[k].t==0){float dx=px-haz[k].x,dy=py-haz[k].y;
   if(dx*dx+dy*dy<haz[k].r*haz[k].r)boss_damage();
   haz[k].t=-6;}
   else if(haz[k].t<0)haz[k].t++;
- for(k=0;k<BOLTS;k++)if(bolts[k].life>0){bolts[k].x+=bolts[k].vx*dt;bolts[k].y+=bolts[k].vy*dt;bolts[k].life--;
-  {float dx=px-bolts[k].x,dy=py-bolts[k].y;if(dx*dx+dy*dy<12*12&&dash_frames==0){boss_damage();bolts[k].life=0;}}
-  if(blocked(bolts[k].x,bolts[k].y))bolts[k].life=0;}
+ for(k=0;k<BOLTS;k++)if(bolts[k].life>0){Bolt *q=&bolts[k];float r=q->kind==1?15:q->kind==2?14:12;
+  /* coconuts bounce off walls, saws and golf balls fly over them */
+  if(q->kind==1){if(blocked(q->x+q->vx*dt,q->y))q->vx=-q->vx;if(blocked(q->x,q->y+q->vy*dt))q->vy=-q->vy;}
+  q->x+=q->vx*dt;q->y+=q->vy*dt;q->life--;
+  if(q->kind==2&&q->life==35){q->vx=-q->vx;q->vy=-q->vy;}
+  {float dx=px-q->x,dy=py-q->y;if(dx*dx+dy*dy<r*r&&dash_frames==0){boss_damage();if(q->kind!=2)q->life=0;}}
+  if(q->kind==0&&blocked(q->x,q->y))q->life=0;}
 }
 /* Ground warnings, drawn under the monsters. */
 static void draw_warnings(void){int k,i;
- for(k=0;k<HAZ;k++)if(haz[k].t){float x=haz[k].x-camx,y=haz[k].y-camy,r=haz[k].r;
-  if(haz[k].t>0){halo(x,y,r,0x402030ffu);halo(x,y,r*(1.0f-(float)haz[k].t/haz[k].max),0x703040ffu);ring(x,y,r,2,0xff3040ffu,20);}
+ for(k=0;k<LANES;k++)if(lanes[k].t){Lane *l=&lanes[k];float x=l->x-camx,y=l->y-camy,ex=l->ex-camx,ey=l->ey-camy;
+  if(l->t>0){blend_on();stroke(x,y,ex,ey,l->w*2,(frames/3&1)?0x683040ffu:0x403040ffu);blend_off();
+   if(l->kind==0){float g=1.0f-(float)l->t/l->max;stroke(x,y,x+(ex-x)*g,y+(ey-y)*g,5,0xff203c5cu);}}
+  else if(l->kind==0){stroke(x,y,ex,ey,22,0xff1c3048u);stroke(x,y,ex,ey,14,0xff356090u);
+   for(i=1;i<8;i++)disk(x+(ex-x)*i/8,y+(ey-y)*i/8+((i&1)?11:-11),8,0xff2c7a3cu);}
+  else{zap(x,y,ex,ey,9,0x90ffd060u,k*7+frames);}}
+ for(k=0;k<HAZ;k++)if(haz[k].t){float x=haz[k].x-camx,y=haz[k].y-camy,r=haz[k].r;int kind=haz[k].kind;
+  if(x<-90||x>SW+90||y<-60||y>SH+90)continue;
+  if(haz[k].t>0){float g=1.0f-(float)haz[k].t/haz[k].max;
+   halo(x,y,r,0x402030ffu);halo(x,y,r*g,kind==1?0x80206030u:kind==2?0x701080ffu:0x703040ffu);ring(x,y,r,2,0xff3040ffu,16);
+   if(kind==3&&haz[k].t<14){float h=haz[k].t*11.0f;disk(x,y-h,11,0xff4a4650u);disk(x-3,y-h-3,6,0xff8a8690u);}}
+  else if(kind==1)for(i=0;i<5;i++){float a=i*2*PI/5,bx=x+cosf(a)*r*0.5f,by=y+sinf(a)*r*0.4f;
+    stroke(bx,by+4,bx+cosf(a)*5,by-18,5,0xff1c3c5au);stroke(bx,by-4,bx-6,by-13,3,0xff2c8a50u);}
+  else if(kind==2){halo(x,y,r,0xe02090ffu);disk(x,y,r*0.55f,0xff60e0ffu);}
+  else if(kind==3){disk(x,y,13,0xff4a4650u);disk(x-4,y-4,7,0xff8a8690u);}
   else halo(x,y,r,0xd040b0ffu);}
  for(i=0;i<EN;i++)if(enemies[i].on&&enemies[i].type>=4&&enemies[i].type<=12&&boss_act[i]){
   float x=enemies[i].x-camx,y=enemies[i].y-camy;int t=boss_t[i];
@@ -659,12 +713,22 @@ static void draw_warnings(void){int k,i;
   if(boss_act[i]==BA_SLAM){if(t<=22){halo(x,y,20+t,0x503090ffu);ring(x,y,44-t,3,0xff30c0ffu,20);}
    else{ring(x,y,(t-22)*8.0f,9,0xa02080ffu,24);ring(x,y,(t-22)*8.0f,3,0xff80f0ffu,24);}}
   if(boss_act[i]==BA_VOLLEY&&t<18)ring(x,y-16,30-t,3,0xffff60e0u,16);
+  if(boss_act[i]==BA_SIG){int ty=enemies[i].type;
+   if((ty==6||ty==8)&&t<16)ring(x,y-10,34-t,3,ty==6?0xff3c8cc8u:0xffd0d8e0u,16);
+   if(ty==10&&t<=36){float mx=px-camx,my=py-camy;blend_on();stroke(x,y-10,mx,my,7+(frames&3),0x90e060a0u);blend_off();ring(x,y,110-(frames*4%70),2,0xffe080c0u,16);}
+   if(ty==12&&((t>=4&&t<20)||(t>=22&&t<38)||(t>=40&&t<56))){blend_on();stroke(x,y,x+boss_tx[i]*300,y+boss_ty[i]*300,14,(frames/3&1)?0x80ffffffu:0x503040ffu);blend_off();}
+  }
  }
 }
-static void draw_bolts(void){int k;
- for(k=0;k<BOLTS;k++)if(bolts[k].life>0){float x=bolts[k].x-camx,y=bolts[k].y-camy;
-  if(x<-10||x>SW+10||y<28||y>SH+10)continue;
-  halo(x,y,9,0x80ff40e0u);disk(x,y,4,0xffffe0ffu);}
+static void draw_bolts(void){int k,i;
+ for(k=0;k<BOLTS;k++)if(bolts[k].life>0){float x=bolts[k].x-camx,y=bolts[k].y-camy,spin=frames*0.4f;int kind=bolts[k].kind;
+  if(x<-12||x>SW+12||y<28||y>SH+12)continue;
+  if(kind==1){disk(x,y,11,0xff14283cu);disk(x,y,9,0xff2c5a8cu);
+   for(i=0;i<3;i++)disk(x+cosf(spin+i*0.9f)*4,y+sinf(spin+i*0.9f)*4,2,0xff101820u);}
+  else if(kind==2){for(i=0;i<6;i++){float a=spin+i*PI/3;stroke(x,y,x+cosf(a)*13,y+sinf(a)*13,5,0xffd8e0e8u);}
+   disk(x,y,7,0xff808890u);disk(x,y,2,0xff202428u);}
+  else if(kind==3){halo(x,y,10,0x80ffffffu);disk(x,y,5,0xffffffffu);disk(x+1,y+1,2,0xffc8c8c8u);}
+  else{halo(x,y,9,0x80ff40e0u);disk(x,y,4,0xffffe0ffu);}}
 }
 static void dash_collect(void){int k;float vx=px-dash_ox,vy=py-dash_oy,len=vx*vx+vy*vy;
  for(k=0;k<GEMS;k++)if(gems[k].on){float wx=gems[k].x-dash_ox,wy=gems[k].y-dash_oy;
@@ -680,10 +744,11 @@ s=s[:m.start()]+s[m.end():]
 sub('static int spawn_boss(int type){int i;','static void boss_clear(void);\nstatic int spawn_boss(int type){int i;')
 sub('boss_max[i]=h;boss_lv[i]=level;','boss_max[i]=h;boss_lv[i]=level;boss_reset_slot(i);')
 sub('static void boss_clear(void);','static void boss_clear(void);\nstatic void boss_reset_slot(int i);')
-sub('static void reset(void){',CODE+'static void boss_reset_slot(int i){boss_act[i]=0;boss_turn[i]=0;boss_cd[i]=45;}\nstatic void reset(void){boss_clear();')
+sub('static void reset(void){',CODE+'static void boss_reset_slot(int i){boss_a[i]=1+(int)(rnd()%4);boss_b[i]=1+(boss_a[i]+(int)(rnd()%3))%4;boss_act[i]=0;boss_turn[i]=0;boss_cd[i]=45;}\nstatic void reset(void){boss_clear();')
 sub('if(bunker_cooldown>0)bunker_cooldown--;','if(bunker_cooldown>0)bunker_cooldown--;\nhazards_update(dt);')
 sub('memset(chests,0,sizeof(chests));near_chest=open_chest=-1;\n  zone_notice=100;','memset(chests,0,sizeof(chests));near_chest=open_chest=-1;boss_clear();\n  zone_notice=100;')
 sub('for(i=0;i<EN;i++)if(enemies[i].on){float x=enemies[i].x-camx,y=enemies[i].y-camy;int t=enemies[i].type;','draw_warnings();\nfor(i=0;i<EN;i++)if(enemies[i].on){float x=enemies[i].x-camx,y=enemies[i].y-camy-boss_lift(i);int t=enemies[i].type;')
+sub('ctext(240,47,bn,1,0xffffe6f0);','ctext(240,47,bn,1,0xffffe6f0);\nif(boss_act[i]==BA_SIG)ctext(240,60,sig_names[enemies[i].type-4],2,0xff46d6ffu);')
 sub('if(scene==1)special_fx();','draw_bolts();\nif(scene==1)special_fx();')
 sub('#include "nf_v082_ui.h"','#include "nf_v082_ui.h"\n#include "nf_v084_title.h"')
 main.write_text(s)
