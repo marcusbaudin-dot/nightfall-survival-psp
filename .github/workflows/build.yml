@@ -67,6 +67,9 @@ jobs:
       - name: Apply v0.8.1 Workshop, Woods, Wilderness and Fairway artwork
         run: python3 apply_v081.py
 
+      - name: Apply v0.8.2 interiors, menus and entrances
+        run: python3 apply_v082.py
+
       # Keep this one last: it compresses all the art above.
       - name: Compress art to save PSP memory
         run: python3 apply_v079.py
