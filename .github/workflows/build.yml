@@ -49,6 +49,9 @@ jobs:
       - name: Apply environment artwork and regional gateways
         run: python3 apply_v074.py
 
+      - name: Apply v0.7.5 environmental overhaul
+        run: python3 apply_v075.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
