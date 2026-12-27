@@ -55,6 +55,9 @@ jobs:
       - name: Apply v0.7.6 Forest artwork
         run: python3 apply_v076.py
 
+      - name: Apply v0.7.7 Fortress artwork
+        run: python3 apply_v077.py
+
       - name: Compile PSP homebrew
         run: |
           docker run --rm \
