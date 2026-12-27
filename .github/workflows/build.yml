@@ -16,29 +16,32 @@ jobs:
       - name: Apply Boyo combat update
         run: python3 apply_v063.py
 
-      - name: Apply performance update v0.6.4
+      - name: Apply performance update
         run: python3 apply_v064.py
 
-      - name: Apply enemy performance update v0.6.5
+      - name: Apply enemy performance update
         run: python3 apply_v065.py
 
-      - name: Apply seven regions update v0.6.6
+      - name: Apply seven regions
         run: python3 apply_v066.py
 
-      - name: Apply regional environments v0.6.7
+      - name: Apply regional environments
         run: python3 apply_v067.py
 
-      - name: Apply safe bases and enemy variety v0.6.8
+      - name: Apply safe bases and enemy variety
         run: python3 apply_v068.py
 
-      - name: Apply entrances and terrain v0.6.9
+      - name: Apply entrances and terrain
         run: python3 apply_v069.py
 
-      - name: Apply automatic pickups v0.7.0
+      - name: Apply automatic pickups
         run: python3 apply_v070.py
 
-      - name: Apply boss lockdown v0.7.1
+      - name: Apply boss lockdown
         run: python3 apply_v071.py
+
+      - name: Integrate Forest and Fortress artwork
+        run: python3 apply_v072.py
 
       - name: Compile PSP homebrew
         run: |
