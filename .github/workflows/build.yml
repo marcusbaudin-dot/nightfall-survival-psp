@@ -97,6 +97,9 @@ jobs:
       - name: Apply v0.92 walkable bunkers
         run: python3 apply_v092.py
 
+      - name: Apply v0.93 difficulty, evolutions and new Marc
+        run: python3 apply_v093.py
+
       # Keep this one last: it compresses all the art above.
       - name: Compress art to save PSP memory
         run: python3 apply_v079.py
