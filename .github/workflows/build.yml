@@ -91,6 +91,12 @@ jobs:
       - name: Apply v0.90 jokes and roads
         run: python3 apply_v090.py
 
+      - name: Apply v0.91 bunker art and banter
+        run: python3 apply_v091.py
+
+      - name: Apply v0.92 walkable bunkers
+        run: python3 apply_v092.py
+
       # Keep this one last: it compresses all the art above.
       - name: Compress art to save PSP memory
         run: python3 apply_v079.py
