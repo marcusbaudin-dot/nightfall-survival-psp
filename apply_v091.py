@@ -464,8 +464,8 @@ static void jab_hud(void){
  if(jab_show<=0){
   if(--jab_wait>0)return;
   /* the three originals in order first, then any but the last one */
-  if(jab_line<0)jab_line=0;else if(jab_line<2)jab_line++;else jab_line=(jab_line+1+rand()%(JABS-1))%JABS;
-  jab_show=110;jab_wait=750+rand()%450;
+  if(jab_line<0)jab_line=0;else if(jab_line<2)jab_line++;else jab_line=(jab_line+1+rnd()%(JABS-1))%JABS;
+  jab_show=110;jab_wait=750+rnd()%450;
  }
  jab_show--;t=jory_jabs[jab_line];w=(int)strlen(t)*6+12;
  x=(int)(px-camx)-w/2;y=(int)(py-camy)-48;
@@ -482,3 +482,4 @@ rep('static void draw(void){', BANTER + 'static void draw(void){')
 rep('if(scene==1){quest_hud();pickup_hud();}', 'if(scene==1){quest_hud();pickup_hud();jab_hud();}')
 open('main.c', 'w').write(s)
 print('v0.91 applied')
+ 
